@@ -39,6 +39,10 @@ class QuestionBankViewModel(
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
             val secRes = sectionRepository.getSections()
+            if (secRes is NetworkResult.Error) {
+                _uiState.value = _uiState.value.copy(isLoading = false, errorMessage = secRes.message)
+                return@launch
+            }
             val sectionsList = secRes.getOrNull() ?: emptyList()
             val initialSecId = sectionsList.firstOrNull()?.id
 

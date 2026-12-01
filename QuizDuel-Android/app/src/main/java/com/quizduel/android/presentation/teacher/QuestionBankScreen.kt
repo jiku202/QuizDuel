@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -38,6 +39,9 @@ fun QuestionBankScreen(
 
     var showCreateTopicDialog by remember { mutableStateOf(false) }
     var newTopicName by remember { mutableStateOf("") }
+    var renamingTopic by remember { mutableStateOf<TopicDto?>(null) }
+    var renameTopicName by remember { mutableStateOf("") }
+    var deletingTopic by remember { mutableStateOf<TopicDto?>(null) }
     var showQuestionDialog by remember { mutableStateOf(false) }
     var editingQuestion by remember { mutableStateOf<QuestionDto?>(null) }
     var deletingQuestion by remember { mutableStateOf<QuestionDto?>(null) }
@@ -202,7 +206,44 @@ fun QuestionBankScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+
+            state.selectedTopic?.let { activeTopic ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${activeTopic.name} (${state.questions.size})",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Slate800
+                    )
+                    Row {
+                        TextButton(
+                            onClick = {
+                                renameTopicName = activeTopic.name
+                                renamingTopic = activeTopic
+                            }
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = "Rename Topic", modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Rename")
+                        }
+                        TextButton(
+                            onClick = { deletingTopic = activeTopic },
+                            colors = ButtonDefaults.textButtonColors(contentColor = ErrorRed)
+                        ) {
+                            Icon(Icons.Default.DeleteOutline, contentDescription = "Delete Topic", modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Delete")
+                        }
+                    }
+                }
+            }
 
             // Questions List
             if (state.selectedTopic == null) {
@@ -215,7 +256,7 @@ fun QuestionBankScreen(
                 EmptyStateView(
                     title = "No Questions in '${state.selectedTopic?.name}'",
                     subtitle = "Tap '+ New Question' below to add your first question to this topic.",
-                    icon = Icons.Default.HelpOutline
+                    icon = Icons.AutoMirrored.Filled.HelpOutline
                 )
             } else {
                 LazyColumn(
@@ -427,6 +468,67 @@ fun QuestionBankScreen(
             },
             dismissButton = {
                 TextButton(onClick = { deletingQuestion = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    // Rename Topic Dialog
+    renamingTopic?.let { topic ->
+        AlertDialog(
+            onDismissRequest = { renamingTopic = null },
+            title = { Text("Rename Topic", fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = renameTopicName,
+                    onValueChange = { renameTopicName = it },
+                    label = { Text("Topic Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (renameTopicName.isNotBlank()) {
+                            viewModel.renameTopic(topic.id, renameTopicName)
+                            renamingTopic = null
+                        }
+                    },
+                    enabled = renameTopicName.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Slate900)
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { renamingTopic = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    // Delete Topic Confirm
+    deletingTopic?.let { topic ->
+        AlertDialog(
+            onDismissRequest = { deletingTopic = null },
+            title = { Text("Delete Topic", fontWeight = FontWeight.Bold) },
+            text = { Text("Delete topic '${topic.name}' and all ${topic.questionCount} question(s) inside it?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteTopic(topic.id)
+                        deletingTopic = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ErrorRed)
+                ) {
+                    Text("Delete", color = PureWhite)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingTopic = null }) {
                     Text("Cancel")
                 }
             }

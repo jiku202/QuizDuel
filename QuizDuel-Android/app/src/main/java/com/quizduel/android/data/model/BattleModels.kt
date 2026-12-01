@@ -15,7 +15,7 @@ data class GenerateResult(
 
 data class AnswerItem(
     val questionId: Long,
-    val selected: String,
+    val selected: String?,
     val timeTaken: Double = 0.0
 )
 

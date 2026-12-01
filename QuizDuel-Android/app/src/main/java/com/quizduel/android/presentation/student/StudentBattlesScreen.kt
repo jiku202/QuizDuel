@@ -11,6 +11,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.quizduel.android.core.theme.PureWhite
 import com.quizduel.android.core.theme.Slate50
 import com.quizduel.android.presentation.common.EmptyStateView
@@ -24,6 +26,10 @@ fun StudentBattlesScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     var filter by remember { mutableStateOf("all") } // "all", "pending", "completed"
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.loadData()
+    }
 
     val filteredBattles = remember(state.todaysBattles, filter) {
         when (filter) {

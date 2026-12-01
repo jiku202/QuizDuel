@@ -57,6 +57,15 @@ fun LeaderboardScreen(
                 .padding(innerPadding)
                 .padding(horizontal = 16.dp)
         ) {
+            if (state.errorMessage != null) {
+                NoticeBanner(
+                    text = state.errorMessage,
+                    type = NoticeType.ERROR,
+                    onDismiss = { viewModel.clearMessages() },
+                    modifier = Modifier.padding(bottom = 10.dp)
+                )
+            }
+
             // Rank Tiers Horizontal List
             if (state.badges.isNotEmpty()) {
                 Text(
@@ -73,10 +82,11 @@ fun LeaderboardScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     state.badges.forEach { badge ->
+                        val isEarned = badge.earned == true
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = Slate100,
-                            border = BorderStroke(1.dp, Slate300)
+                            color = if (isEarned) SuccessGreenLight else Slate100,
+                            border = BorderStroke(1.dp, if (isEarned) SuccessGreen else Slate300)
                         ) {
                             Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
                                 Text(
@@ -86,9 +96,9 @@ fun LeaderboardScreen(
                                     color = Slate900
                                 )
                                 Text(
-                                    text = "${badge.pointsThreshold ?: 0}+ pts",
+                                    text = if (isEarned) "Earned • ${badge.pointsThreshold ?: 0}+ pts" else "${badge.pointsThreshold ?: 0}+ pts",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = PrimaryBlue
+                                    color = if (isEarned) SuccessGreen else PrimaryBlue
                                 )
                             }
                         }
@@ -97,8 +107,9 @@ fun LeaderboardScreen(
                 Spacer(modifier = Modifier.height(14.dp))
             }
 
-            // Section Filter Chips (if more than 1 section)
+            // Section Filter Chips
             if (state.sections.isNotEmpty()) {
+                val isStudent = state.user?.isStudent == true
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -106,11 +117,13 @@ fun LeaderboardScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    FilterChip(
-                        selected = state.selectedSectionId == null,
-                        onClick = { viewModel.loadLeaderboardAndBadges(null) },
-                        label = { Text("All Classes", fontWeight = FontWeight.SemiBold) }
-                    )
+                    if (!isStudent) {
+                        FilterChip(
+                            selected = state.selectedSectionId == null,
+                            onClick = { viewModel.loadLeaderboardAndBadges(null) },
+                            label = { Text("All Classes", fontWeight = FontWeight.SemiBold) }
+                        )
+                    }
                     state.sections.forEach { sec ->
                         FilterChip(
                             selected = state.selectedSectionId == sec.id.toString(),

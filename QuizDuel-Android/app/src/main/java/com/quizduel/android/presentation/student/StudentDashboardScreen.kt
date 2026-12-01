@@ -19,6 +19,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.quizduel.android.core.theme.*
 import com.quizduel.android.data.model.BattleRow
 import com.quizduel.android.data.model.SectionDto
@@ -36,6 +38,10 @@ fun StudentDashboardScreen(
     val state by viewModel.uiState.collectAsState()
     var showJoinDialog by remember { mutableStateOf(false) }
     var joinCodeInput by remember { mutableStateOf("") }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.loadData()
+    }
 
     Scaffold(
         topBar = {
@@ -63,7 +69,7 @@ fun StudentDashboardScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = state.user?.school ?: "Mabini Elementary School",
+                                text = state.user?.school?.takeIf { it.isNotBlank() } ?: "Student",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Slate500
                             )
@@ -71,6 +77,9 @@ fun StudentDashboardScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { viewModel.loadData() }) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = Slate700)
+                    }
                     IconButton(onClick = onNavigateToLeaderboard) {
                         Icon(Icons.Default.Leaderboard, contentDescription = "Leaderboard", tint = Slate700)
                     }
@@ -128,7 +137,7 @@ fun StudentDashboardScreen(
                 ) {
                     StatCard(
                         title = "Points",
-                        value = "${state.user?.totalPoints ?: 0}",
+                        value = "${state.totalPoints}",
                         icon = Icons.Default.EmojiEvents,
                         modifier = Modifier.weight(1f)
                     )
