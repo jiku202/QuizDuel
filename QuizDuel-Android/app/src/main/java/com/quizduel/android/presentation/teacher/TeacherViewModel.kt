@@ -49,12 +49,21 @@ class TeacherViewModel(
             val battlesResult = battleRepository.getTodaysBattles()
             val logResult = battleRepository.getBattleLog()
 
+            val errorMsg = when {
+                dashResult is NetworkResult.Error -> dashResult.message
+                sectionsResult is NetworkResult.Error -> sectionsResult.message
+                battlesResult is NetworkResult.Error -> battlesResult.message
+                logResult is NetworkResult.Error -> logResult.message
+                else -> null
+            }
+
             _uiState.value = _uiState.value.copy(
                 isLoading = false,
                 dashboard = dashResult.getOrNull(),
                 sections = sectionsResult.getOrNull() ?: emptyList(),
                 todaysBattles = battlesResult.getOrNull() ?: emptyList(),
-                battleLog = logResult.getOrNull() ?: emptyList()
+                battleLog = logResult.getOrNull() ?: emptyList(),
+                errorMessage = errorMsg
             )
         }
     }

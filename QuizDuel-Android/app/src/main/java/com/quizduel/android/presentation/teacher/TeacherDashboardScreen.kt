@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -16,6 +17,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.quizduel.android.core.theme.*
 import com.quizduel.android.data.model.BattleRow
 import com.quizduel.android.presentation.common.*
@@ -32,6 +35,10 @@ fun TeacherDashboardScreen(
     onNavigateToSettings: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsState()
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.loadInitialData()
+    }
 
     Scaffold(
         topBar = {
@@ -162,7 +169,7 @@ fun TeacherDashboardScreen(
                         StatCard(
                             title = "Avg Score",
                             value = "${stats?.averageScore ?: 0}%",
-                            icon = Icons.Default.TrendingUp,
+                            icon = Icons.AutoMirrored.Filled.TrendingUp,
                             modifier = Modifier.weight(1f)
                         )
                         StatCard(

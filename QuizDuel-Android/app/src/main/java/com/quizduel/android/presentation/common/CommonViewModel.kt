@@ -19,6 +19,7 @@ data class CommonUiState(
     val sections: List<SectionDto> = emptyList(),
     val selectedSectionId: String? = null,
     val user: UserDto? = null,
+    val totalPoints: Int = 0,
     val baseUrl: String = "",
     val errorMessage: String? = null,
     val successMessage: String? = null
@@ -47,20 +48,49 @@ class CommonViewModel(
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
 
+            val userRes = authRepository.getMe()
+            val currentUser = userRes.getOrNull() ?: authRepository.getSavedUser()
+
             val secRes = sectionRepository.getSections()
             val secList = secRes.getOrNull() ?: emptyList()
 
-            val leadRes = insightRepository.getLeaderboard(sectionId = sectionId)
+            val effectiveSectionId = if (currentUser?.isStudent == true && sectionId.isNullOrBlank()) {
+                secList.firstOrNull()?.id?.toString()
+            } else {
+                sectionId
+            }
+
+            // Students must pass a sectionId to /api/leaderboard; skip call if student has no joined sections yet
+            val leadRes = if (currentUser?.isStudent == true && effectiveSectionId.isNullOrBlank()) {
+                NetworkResult.Success(emptyList())
+            } else {
+                insightRepository.getLeaderboard(sectionId = effectiveSectionId)
+            }
             val badgeRes = insightRepository.getBadges()
-            val userRes = authRepository.getMe()
+
+            val errorMsg = when {
+                secRes is NetworkResult.Error -> secRes.message
+                leadRes is NetworkResult.Error -> leadRes.message
+                badgeRes is NetworkResult.Error -> badgeRes.message
+                else -> null
+            }
+
+            val leaderboardRows = leadRes.getOrNull() ?: emptyList()
+            val studentPoints = if (currentUser?.isStudent == true) {
+                leaderboardRows.firstOrNull { it.studentId == currentUser.id }?.points ?: (currentUser.totalPoints)
+            } else {
+                currentUser?.totalPoints ?: 0
+            }
 
             _uiState.value = _uiState.value.copy(
                 isLoading = false,
                 sections = secList,
-                selectedSectionId = sectionId,
-                leaderboard = leadRes.getOrNull() ?: emptyList(),
+                selectedSectionId = effectiveSectionId,
+                leaderboard = leaderboardRows,
                 badges = badgeRes.getOrNull() ?: emptyList(),
-                user = userRes.getOrNull() ?: authRepository.getSavedUser()
+                user = currentUser,
+                totalPoints = studentPoints,
+                errorMessage = errorMsg
             )
         }
     }

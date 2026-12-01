@@ -58,5 +58,6 @@ data class BadgeDto(
     val id: Long = 0,
     val name: String,
     val description: String? = null,
-    val pointsThreshold: Int? = null
+    val pointsThreshold: Int? = null,
+    val earned: Boolean? = null
 )

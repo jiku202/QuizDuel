@@ -131,8 +131,8 @@ class QuizPlayViewModel(
         val answerItems = battle.questions.map { q ->
             AnswerItem(
                 questionId = q.id,
-                selected = answers[q.id] ?: "A", // Default choice fallback if unanswered
-                timeTaken = times[q.id] ?: 5.0
+                selected = answers[q.id],
+                timeTaken = times[q.id] ?: 20.0
             )
         }
 

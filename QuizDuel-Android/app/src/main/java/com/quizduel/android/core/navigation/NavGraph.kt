@@ -75,7 +75,8 @@ fun QuizDuelNavGraph(
                 factory = StudentViewModel.Factory(
                     container.authRepository,
                     container.sectionRepository,
-                    container.battleRepository
+                    container.battleRepository,
+                    container.insightRepository
                 )
             )
             StudentDashboardScreen(
@@ -101,7 +102,8 @@ fun QuizDuelNavGraph(
                 factory = StudentViewModel.Factory(
                     container.authRepository,
                     container.sectionRepository,
-                    container.battleRepository
+                    container.battleRepository,
+                    container.insightRepository
                 )
             )
             StudentBattlesScreen(
@@ -241,6 +243,7 @@ fun QuizDuelNavGraph(
                 viewModel = commonViewModel,
                 onNavigateBack = { navController.popBackStack() },
                 onLogout = {
+                    authViewModel.logout()
                     navController.navigate(Screen.Login.route) {
                         popUpTo(0) { inclusive = true }
                     }
