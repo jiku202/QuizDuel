@@ -103,11 +103,19 @@ class StudentViewModel(
             _uiState.value = _uiState.value.copy(isJoiningSection = true, errorMessage = null, successMessage = null)
             when (val result = sectionRepository.joinSection(joinCode.trim())) {
                 is NetworkResult.Success -> {
+                    val joined = result.data.joined
+                    val sectionName = result.data.section.name
                     _uiState.value = _uiState.value.copy(
                         isJoiningSection = false,
-                        successMessage = "Joined ${result.data.section.name} successfully!"
+                        successMessage = if (joined) {
+                            "Joined $sectionName successfully!"
+                        } else {
+                            "You are already enrolled in $sectionName."
+                        }
                     )
-                    loadData()
+                    if (joined) {
+                        loadData()
+                    }
                 }
                 is NetworkResult.Error -> {
                     _uiState.value = _uiState.value.copy(

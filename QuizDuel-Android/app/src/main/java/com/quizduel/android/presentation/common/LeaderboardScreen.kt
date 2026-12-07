@@ -57,6 +57,10 @@ fun LeaderboardScreen(
                 .padding(innerPadding)
                 .padding(horizontal = 16.dp)
         ) {
+            if (state.isLoading) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Spacer(modifier = Modifier.height(8.dp))
+            }
             if (state.errorMessage != null) {
                 NoticeBanner(
                     text = state.errorMessage,

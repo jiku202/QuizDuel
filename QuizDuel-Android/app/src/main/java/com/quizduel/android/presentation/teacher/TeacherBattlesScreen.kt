@@ -1,9 +1,12 @@
 package com.quizduel.android.presentation.teacher
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
@@ -76,6 +79,10 @@ fun TeacherBattlesScreen(
                 .padding(innerPadding)
                 .padding(horizontal = 16.dp)
         ) {
+            if (state.isLoading || state.isGeneratingBattles) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Spacer(modifier = Modifier.height(8.dp))
+            }
             if (state.errorMessage != null) {
                 NoticeBanner(
                     text = state.errorMessage,
@@ -131,7 +138,7 @@ fun TeacherBattlesScreen(
                             TeacherBattleRowCard(b)
                         }
                         item {
-                            Spacer(modifier = Modifier.height(72.dp))
+                            Spacer(modifier = Modifier.height(84.dp))
                         }
                     }
                 }
@@ -152,7 +159,7 @@ fun TeacherBattlesScreen(
                             BattleLogRowCard(b)
                         }
                         item {
-                            Spacer(modifier = Modifier.height(72.dp))
+                            Spacer(modifier = Modifier.height(84.dp))
                         }
                     }
                 }
@@ -176,19 +183,28 @@ fun TeacherBattlesScreen(
                     // Section Picker
                     if (state.sections.isNotEmpty()) {
                         Text("Section:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 180.dp)
+                                .verticalScroll(rememberScrollState())
+                        ) {
                             state.sections.forEach { sec ->
+                                val selectSec = {
+                                    selectedSectionForGen = sec.id
+                                    battleTimeInput = sec.battleTime
+                                    allowWeekend = sec.weekendBattles
+                                }
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { selectSec() }
                                 ) {
                                     RadioButton(
                                         selected = selectedSectionForGen == sec.id,
-                                        onClick = {
-                                            selectedSectionForGen = sec.id
-                                            battleTimeInput = sec.battleTime
-                                            allowWeekend = sec.weekendBattles
-                                        }
+                                        onClick = selectSec
                                     )
                                     Text(sec.name, style = MaterialTheme.typography.bodyMedium)
                                 }

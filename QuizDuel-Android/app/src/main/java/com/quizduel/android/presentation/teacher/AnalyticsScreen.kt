@@ -15,6 +15,8 @@ import com.quizduel.android.core.theme.PureWhite
 import com.quizduel.android.core.theme.Slate50
 import com.quizduel.android.core.theme.Slate900
 import com.quizduel.android.presentation.common.MasteryProgressBar
+import com.quizduel.android.presentation.common.NoticeBanner
+import com.quizduel.android.presentation.common.NoticeType
 import com.quizduel.android.presentation.common.StatCard
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -58,6 +60,17 @@ fun AnalyticsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
+                if (state.isLoading) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                if (state.errorMessage != null) {
+                    NoticeBanner(
+                        text = state.errorMessage,
+                        type = NoticeType.ERROR,
+                        onDismiss = { viewModel.clearMessages() },
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),

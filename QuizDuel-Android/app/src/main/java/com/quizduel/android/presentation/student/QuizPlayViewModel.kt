@@ -157,6 +157,10 @@ class QuizPlayViewModel(
         }
     }
 
+    fun clearError() {
+        _uiState.value = _uiState.value.copy(errorMessage = null)
+    }
+
     override fun onCleared() {
         super.onCleared()
         timerJob?.cancel()

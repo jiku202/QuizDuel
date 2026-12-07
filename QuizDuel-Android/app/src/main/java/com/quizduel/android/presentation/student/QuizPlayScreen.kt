@@ -1,5 +1,6 @@
 package com.quizduel.android.presentation.student
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -10,8 +11,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
@@ -39,6 +42,20 @@ fun QuizPlayScreen(
     onNavigateBack: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsState()
+    var showExitConfirm by remember { mutableStateOf(false) }
+    val isActiveQuiz = !state.isLoading && !state.isFinished && state.currentQuestion != null
+
+    val handleExit = {
+        if (isActiveQuiz) {
+            showExitConfirm = true
+        } else {
+            onNavigateBack()
+        }
+    }
+
+    BackHandler(enabled = isActiveQuiz) {
+        showExitConfirm = true
+    }
 
     Scaffold(
         topBar = {
@@ -51,7 +68,7 @@ fun QuizPlayScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
+                    IconButton(onClick = handleExit) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Exit")
                     }
                 },
@@ -87,6 +104,7 @@ fun QuizPlayScreen(
                 state.currentQuestion != null -> {
                     QuizQuestionView(
                         state = state,
+                        onDismissError = { viewModel.clearError() },
                         onSelectAnswer = { choice -> viewModel.selectAnswer(choice) }
                     )
                 }
@@ -99,11 +117,36 @@ fun QuizPlayScreen(
             }
         }
     }
+
+    if (showExitConfirm) {
+        AlertDialog(
+            onDismissRequest = { showExitConfirm = false },
+            title = { Text("Leave Quiz Battle?", fontWeight = FontWeight.Bold) },
+            text = { Text("Your answers have not been submitted yet. Leaving now will discard your current progress.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showExitConfirm = false
+                        onNavigateBack()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ErrorRed)
+                ) {
+                    Text("Leave", color = PureWhite)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExitConfirm = false }) {
+                    Text("Stay")
+                }
+            }
+        )
+    }
 }
 
 @Composable
 fun QuizQuestionView(
     state: QuizPlayUiState,
+    onDismissError: () -> Unit,
     onSelectAnswer: (String) -> Unit
 ) {
     val question = state.currentQuestion ?: return
@@ -113,9 +156,17 @@ fun QuizQuestionView(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.SpaceBetween
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp)
     ) {
+        if (state.errorMessage != null) {
+            NoticeBanner(
+                text = state.errorMessage,
+                type = NoticeType.ERROR,
+                onDismiss = onDismissError,
+                modifier = Modifier.padding(bottom = 12.dp)
+            )
+        }
         Column {
             // Header: Progress & Timer
             Row(
@@ -326,8 +377,13 @@ fun QuizFinishedView(
                         shape = RoundedCornerShape(12.dp),
                         color = Slate800
                     ) {
+                        val scoreText = if (state.submitResult != null) {
+                            "Score: $score / $total"
+                        } else {
+                            "Final Score: ${battle?.player1Score ?: 0} – ${battle?.player2Score ?: 0}"
+                        }
                         Text(
-                            text = "Score: $score / $total",
+                            text = scoreText,
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Black,
                             color = SuccessGreen,
@@ -352,6 +408,7 @@ fun QuizFinishedView(
             }
 
             items(battle.questions) { q ->
+                val selectedKey = state.selectedAnswers[q.id]
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
@@ -365,8 +422,23 @@ fun QuizFinishedView(
                             fontWeight = FontWeight.SemiBold,
                             color = Slate900
                         )
-                        if (q.correctAnswer != null) {
+                        if (selectedKey != null) {
                             Spacer(modifier = Modifier.height(6.dp))
+                            val pickedText = q.choices[selectedKey] ?: ""
+                            val pickedColor = when {
+                                q.correctAnswer == null -> PrimaryBlue
+                                q.correctAnswer == selectedKey -> SuccessGreen
+                                else -> ErrorRed
+                            }
+                            Text(
+                                text = "Your Answer: ($selectedKey) $pickedText",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = pickedColor
+                            )
+                        }
+                        if (q.correctAnswer != null) {
+                            Spacer(modifier = Modifier.height(4.dp))
                             val answerText = q.choices[q.correctAnswer] ?: ""
                             Text(
                                 text = "Correct Answer: (${q.correctAnswer}) $answerText",

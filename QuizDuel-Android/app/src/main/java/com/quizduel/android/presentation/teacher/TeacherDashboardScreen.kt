@@ -94,6 +94,9 @@ fun TeacherDashboardScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
+                if (state.isLoading) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
                 Spacer(modifier = Modifier.height(2.dp))
                 if (state.errorMessage != null) {
                     NoticeBanner(
@@ -129,13 +132,13 @@ fun TeacherDashboardScreen(
                         Spacer(modifier = Modifier.height(10.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            NavIconTile("Sections", Icons.Default.Class, onNavigateToSections)
-                            NavIconTile("Questions", Icons.Default.Quiz, onNavigateToQuestions)
-                            NavIconTile("Battles", Icons.Default.SportsEsports, onNavigateToBattles)
-                            NavIconTile("Analytics", Icons.Default.BarChart, onNavigateToAnalytics)
-                            NavIconTile("Ranks", Icons.Default.Leaderboard, onNavigateToLeaderboard)
+                            NavIconTile("Sections", Icons.Default.Class, onNavigateToSections, Modifier.weight(1f))
+                            NavIconTile("Questions", Icons.Default.Quiz, onNavigateToQuestions, Modifier.weight(1f))
+                            NavIconTile("Battles", Icons.Default.SportsEsports, onNavigateToBattles, Modifier.weight(1f))
+                            NavIconTile("Analytics", Icons.Default.BarChart, onNavigateToAnalytics, Modifier.weight(1f))
+                            NavIconTile("Ranks", Icons.Default.Leaderboard, onNavigateToLeaderboard, Modifier.weight(1f))
                         }
                     }
                 }
@@ -268,11 +271,12 @@ fun TeacherDashboardScreen(
 fun NavIconTile(
     label: String,
     icon: ImageVector,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
+        modifier = modifier
             .clickable(onClick = onClick)
             .padding(4.dp)
     ) {
@@ -317,7 +321,7 @@ fun TeacherBattleItem(battle: BattleRow) {
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "${battle.player1} vs ${battle.player2 ?: "Practice Bot"}",
+                    text = battle.matchupLabel(),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = Slate900

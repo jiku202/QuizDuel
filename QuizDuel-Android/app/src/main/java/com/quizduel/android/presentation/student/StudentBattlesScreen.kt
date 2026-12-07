@@ -1,8 +1,10 @@
 package com.quizduel.android.presentation.student
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
@@ -16,6 +18,8 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.quizduel.android.core.theme.PureWhite
 import com.quizduel.android.core.theme.Slate50
 import com.quizduel.android.presentation.common.EmptyStateView
+import com.quizduel.android.presentation.common.NoticeBanner
+import com.quizduel.android.presentation.common.NoticeType
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,10 +68,22 @@ fun StudentBattlesScreen(
                 .padding(innerPadding)
                 .padding(horizontal = 16.dp)
         ) {
+            if (state.isLoading) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+            if (state.errorMessage != null) {
+                NoticeBanner(
+                    text = state.errorMessage,
+                    type = NoticeType.ERROR,
+                    onDismiss = { viewModel.clearMessages() },
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
             // Filter chips
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
