@@ -19,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quizduel.android.core.theme.*
@@ -41,6 +42,9 @@ fun QuestionBankScreen(
     var newTopicName by remember { mutableStateOf("") }
     var renamingTopic by remember { mutableStateOf<TopicDto?>(null) }
     var renameTopicName by remember { mutableStateOf("") }
+    var copyingTopic by remember { mutableStateOf<TopicDto?>(null) }
+    var copyTargetSectionId by remember { mutableStateOf<Long?>(null) }
+    var copyWithQuestions by remember { mutableStateOf(true) }
     var deletingTopic by remember { mutableStateOf<TopicDto?>(null) }
     var showQuestionDialog by remember { mutableStateOf(false) }
     var editingQuestion by remember { mutableStateOf<QuestionDto?>(null) }
@@ -113,6 +117,10 @@ fun QuestionBankScreen(
                 .padding(innerPadding)
                 .padding(horizontal = 16.dp)
         ) {
+            if (state.isLoading) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Spacer(modifier = Modifier.height(8.dp))
+            }
             if (state.errorMessage != null) {
                 NoticeBanner(
                     text = state.errorMessage,
@@ -159,6 +167,13 @@ fun QuestionBankScreen(
                         expanded = sectionMenuOpen,
                         onDismissRequest = { sectionMenuOpen = false }
                     ) {
+                        DropdownMenuItem(
+                            text = { Text("All Sections") },
+                            onClick = {
+                                viewModel.selectSection(null)
+                                sectionMenuOpen = false
+                            }
+                        )
                         state.sections.forEach { sec ->
                             DropdownMenuItem(
                                 text = { Text(sec.name) },
@@ -183,11 +198,16 @@ fun QuestionBankScreen(
             ) {
                 state.topics.forEach { topic ->
                     val isSelected = state.selectedTopic?.id == topic.id
+                    val chipText = if (state.selectedSectionId == null && !topic.sectionName.isNullOrBlank()) {
+                        "${topic.name} (${topic.questionCount}) • ${topic.sectionName}"
+                    } else {
+                        "${topic.name} (${topic.questionCount})"
+                    }
                     FilterChip(
                         selected = isSelected,
                         onClick = { viewModel.selectTopic(topic) },
                         label = {
-                            Text("${topic.name} (${topic.questionCount})", fontWeight = FontWeight.SemiBold)
+                            Text(chipText, fontWeight = FontWeight.SemiBold)
                         },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = Slate900,
@@ -220,9 +240,23 @@ fun QuestionBankScreen(
                         text = "${activeTopic.name} (${state.questions.size})",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = Slate800
+                        color = Slate800,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
                     )
-                    Row {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (state.sections.size > 1) {
+                            IconButton(
+                                onClick = {
+                                    copyTargetSectionId = state.sections.firstOrNull { it.id != activeTopic.sectionId }?.id
+                                    copyWithQuestions = true
+                                    copyingTopic = activeTopic
+                                }
+                            ) {
+                                Icon(Icons.Default.ContentCopy, contentDescription = "Copy Topic", modifier = Modifier.size(18.dp))
+                            }
+                        }
                         TextButton(
                             onClick = {
                                 renameTopicName = activeTopic.name
@@ -510,6 +544,80 @@ fun QuestionBankScreen(
         )
     }
 
+    // Copy Topic Dialog
+    copyingTopic?.let { topic ->
+        val otherSections = state.sections.filter { it.id != topic.sectionId }
+        AlertDialog(
+            onDismissRequest = { copyingTopic = null },
+            title = { Text("Copy Topic to Section", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Copy '${topic.name}' to another section:",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Slate600
+                    )
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 180.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        otherSections.forEach { sec ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { copyTargetSectionId = sec.id }
+                            ) {
+                                RadioButton(
+                                    selected = copyTargetSectionId == sec.id,
+                                    onClick = { copyTargetSectionId = sec.id }
+                                )
+                                Text(sec.name, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { copyWithQuestions = !copyWithQuestions }
+                    ) {
+                        Checkbox(
+                            checked = copyWithQuestions,
+                            onCheckedChange = { copyWithQuestions = it }
+                        )
+                        Text(
+                            "Copy questions (${topic.questionCount})",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        copyTargetSectionId?.let { targetId ->
+                            viewModel.copyTopic(topic.id, targetId, copyWithQuestions)
+                            copyingTopic = null
+                        }
+                    },
+                    enabled = copyTargetSectionId != null,
+                    colors = ButtonDefaults.buttonColors(containerColor = Slate900)
+                ) {
+                    Text("Copy")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { copyingTopic = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     // Delete Topic Confirm
     deletingTopic?.let { topic ->
         AlertDialog(
@@ -580,11 +688,11 @@ fun QuestionItemCard(
                 }
 
                 Row {
-                    IconButton(onClick = onEdit, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Default.Edit, contentDescription = "Edit", modifier = Modifier.size(16.dp))
+                    IconButton(onClick = onEdit, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Default.Edit, contentDescription = "Edit", modifier = Modifier.size(18.dp))
                     }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Default.DeleteOutline, contentDescription = "Delete", tint = ErrorRed, modifier = Modifier.size(16.dp))
+                    IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Default.DeleteOutline, contentDescription = "Delete", tint = ErrorRed, modifier = Modifier.size(18.dp))
                     }
                 }
             }

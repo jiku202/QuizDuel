@@ -112,6 +112,9 @@ fun StudentDashboardScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
+                if (state.isLoading) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
                 Spacer(modifier = Modifier.height(4.dp))
                 if (state.errorMessage != null) {
                     NoticeBanner(
@@ -201,7 +204,7 @@ fun StudentDashboardScreen(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "vs ${pendingBattle.player2 ?: "Practice Bot"}",
+                                text = "vs ${pendingBattle.opponentName(state.user?.name)}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = Slate300
                             )
@@ -289,7 +292,7 @@ fun StudentDashboardScreen(
             }
 
             item {
-                Spacer(modifier = Modifier.height(60.dp))
+                Spacer(modifier = Modifier.height(84.dp))
             }
         }
     }
@@ -366,7 +369,7 @@ fun StudentBattleCard(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "${battle.player1} vs ${battle.player2 ?: "Practice Bot"}",
+                    text = battle.matchupLabel(),
                     style = MaterialTheme.typography.bodyMedium,
                     color = Slate600
                 )
@@ -448,7 +451,10 @@ fun StudentSectionCard(section: SectionDto) {
                     text = section.name,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = Slate900
+                    color = Slate900,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
                 )
                 Surface(
                     shape = RoundedCornerShape(6.dp),

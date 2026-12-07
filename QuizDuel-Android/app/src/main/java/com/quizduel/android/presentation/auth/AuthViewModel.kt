@@ -149,8 +149,16 @@ class AuthViewModel(
     }
 
     fun updateBaseUrl(newUrl: String) {
-        tokenManager.setBaseUrl(newUrl)
-        _uiState.value = _uiState.value.copy(baseUrl = tokenManager.getBaseUrl())
+        if (tokenManager.setBaseUrl(newUrl)) {
+            _uiState.value = _uiState.value.copy(
+                baseUrl = tokenManager.getBaseUrl(),
+                errorMessage = null
+            )
+        } else {
+            _uiState.value = _uiState.value.copy(
+                errorMessage = "Invalid URL. Use http:// or https:// (e.g. http://10.0.2.2:5000/api/)."
+            )
+        }
     }
 
     class Factory(

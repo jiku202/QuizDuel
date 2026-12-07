@@ -112,8 +112,18 @@ class CommonViewModel(
     }
 
     fun updateBaseUrl(newUrl: String) {
-        tokenManager.setBaseUrl(newUrl)
-        _uiState.value = _uiState.value.copy(baseUrl = tokenManager.getBaseUrl(), successMessage = "Server URL updated")
+        if (tokenManager.setBaseUrl(newUrl)) {
+            _uiState.value = _uiState.value.copy(
+                baseUrl = tokenManager.getBaseUrl(),
+                errorMessage = null,
+                successMessage = "Server URL updated"
+            )
+        } else {
+            _uiState.value = _uiState.value.copy(
+                successMessage = null,
+                errorMessage = "Invalid URL. Use http:// or https:// (e.g. http://10.0.2.2:5000/api/)."
+            )
+        }
     }
 
     fun logout() {

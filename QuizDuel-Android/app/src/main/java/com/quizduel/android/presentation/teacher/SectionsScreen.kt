@@ -90,6 +90,10 @@ fun SectionsScreen(
                 .padding(innerPadding)
                 .padding(horizontal = 16.dp)
         ) {
+            if (state.isLoading) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Spacer(modifier = Modifier.height(8.dp))
+            }
             if (state.errorMessage != null) {
                 NoticeBanner(
                     text = state.errorMessage,
@@ -141,7 +145,7 @@ fun SectionsScreen(
                         )
                     }
                     item {
-                        Spacer(modifier = Modifier.height(72.dp))
+                        Spacer(modifier = Modifier.height(84.dp))
                     }
                 }
             }

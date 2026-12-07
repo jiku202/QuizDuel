@@ -73,20 +73,21 @@ class QuestionBankViewModel(
         }
     }
 
-    private fun loadTopics(sectionId: String?) {
+    private fun loadTopics(sectionId: String?, preferredTopicId: Long? = null) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true)
             when (val result = questionRepository.listTopics(sectionId)) {
                 is NetworkResult.Success -> {
                     val topicsList = result.data
-                    val firstTopic = topicsList.firstOrNull()
+                    val targetTopic = topicsList.firstOrNull { it.id == preferredTopicId }
+                        ?: topicsList.firstOrNull()
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
                         topics = topicsList,
-                        selectedTopic = firstTopic
+                        selectedTopic = targetTopic
                     )
-                    if (firstTopic != null) {
-                        loadQuestions(firstTopic.sectionId.toString(), firstTopic.name)
+                    if (targetTopic != null) {
+                        loadQuestions(targetTopic.sectionId.toString(), targetTopic.name)
                     } else {
                         _uiState.value = _uiState.value.copy(questions = emptyList())
                     }
@@ -104,7 +105,31 @@ class QuestionBankViewModel(
             _uiState.value = _uiState.value.copy(isLoading = true)
             when (val result = questionRepository.getQuestions(sectionId, topic)) {
                 is NetworkResult.Success -> {
-                    _uiState.value = _uiState.value.copy(isLoading = false, questions = result.data)
+                    val questionsList = result.data
+                    val secIdLong = sectionId?.toLongOrNull()
+                    val syncedTopics = if (secIdLong != null && !topic.isNullOrBlank()) {
+                        _uiState.value.topics.map { t ->
+                            if (t.sectionId == secIdLong && t.name == topic) {
+                                t.copy(questionCount = questionsList.size)
+                            } else {
+                                t
+                            }
+                        }
+                    } else {
+                        _uiState.value.topics
+                    }
+                    val currentSelected = _uiState.value.selectedTopic
+                    val syncedSelected = if (currentSelected != null && currentSelected.sectionId == secIdLong && currentSelected.name == topic) {
+                        currentSelected.copy(questionCount = questionsList.size)
+                    } else {
+                        currentSelected
+                    }
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        topics = syncedTopics,
+                        selectedTopic = syncedSelected,
+                        questions = questionsList
+                    )
                 }
                 is NetworkResult.Error -> {
                     _uiState.value = _uiState.value.copy(isLoading = false, errorMessage = result.message)
@@ -116,13 +141,14 @@ class QuestionBankViewModel(
 
     fun createTopic(sectionId: Long, name: String) {
         viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null, successMessage = null)
             when (val result = questionRepository.createTopic(sectionId, name.trim())) {
                 is NetworkResult.Success -> {
-                    _uiState.value = _uiState.value.copy(successMessage = "Topic '${name}' created!")
-                    loadTopics(_uiState.value.selectedSectionId?.toString())
+                    _uiState.value = _uiState.value.copy(successMessage = "Topic '${result.data.name}' created!")
+                    loadTopics(_uiState.value.selectedSectionId?.toString(), preferredTopicId = result.data.id)
                 }
                 is NetworkResult.Error -> {
-                    _uiState.value = _uiState.value.copy(errorMessage = result.message)
+                    _uiState.value = _uiState.value.copy(isLoading = false, errorMessage = result.message)
                 }
                 is NetworkResult.Loading -> Unit
             }
@@ -131,13 +157,34 @@ class QuestionBankViewModel(
 
     fun renameTopic(topicId: Long, newName: String) {
         viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null, successMessage = null)
             when (val result = questionRepository.renameTopic(topicId, newName.trim())) {
                 is NetworkResult.Success -> {
                     _uiState.value = _uiState.value.copy(successMessage = "Topic renamed!")
-                    loadTopics(_uiState.value.selectedSectionId?.toString())
+                    loadTopics(_uiState.value.selectedSectionId?.toString(), preferredTopicId = result.data.id)
                 }
                 is NetworkResult.Error -> {
-                    _uiState.value = _uiState.value.copy(errorMessage = result.message)
+                    _uiState.value = _uiState.value.copy(isLoading = false, errorMessage = result.message)
+                }
+                is NetworkResult.Loading -> Unit
+            }
+        }
+    }
+
+    fun copyTopic(topicId: Long, targetSectionId: Long, copyQuestions: Boolean = true) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null, successMessage = null)
+            when (val result = questionRepository.copyTopic(topicId, targetSectionId, copyQuestions)) {
+                is NetworkResult.Success -> {
+                    val copied = result.data
+                    _uiState.value = _uiState.value.copy(
+                        selectedSectionId = copied.sectionId,
+                        successMessage = "Topic '${copied.name}' copied to ${copied.sectionName ?: "target section"}!"
+                    )
+                    loadTopics(copied.sectionId.toString(), preferredTopicId = copied.id)
+                }
+                is NetworkResult.Error -> {
+                    _uiState.value = _uiState.value.copy(isLoading = false, errorMessage = result.message)
                 }
                 is NetworkResult.Loading -> Unit
             }
@@ -146,13 +193,14 @@ class QuestionBankViewModel(
 
     fun deleteTopic(topicId: Long) {
         viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null, successMessage = null)
             when (val result = questionRepository.deleteTopic(topicId)) {
                 is NetworkResult.Success -> {
                     _uiState.value = _uiState.value.copy(successMessage = "Topic deleted")
                     loadTopics(_uiState.value.selectedSectionId?.toString())
                 }
                 is NetworkResult.Error -> {
-                    _uiState.value = _uiState.value.copy(errorMessage = result.message)
+                    _uiState.value = _uiState.value.copy(isLoading = false, errorMessage = result.message)
                 }
                 is NetworkResult.Loading -> Unit
             }

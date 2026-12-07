@@ -64,8 +64,20 @@ class TokenManager(context: Context) {
         return prefs.getString(KEY_BASE_URL, DEFAULT_EMULATOR_BASE_URL) ?: DEFAULT_EMULATOR_BASE_URL
     }
 
-    fun setBaseUrl(url: String) {
-        val normalized = if (url.endsWith("/")) url else "$url/"
+    fun isValidBaseUrl(url: String): Boolean {
+        val trimmed = url.trim()
+        if (!trimmed.startsWith("http://", ignoreCase = true) && !trimmed.startsWith("https://", ignoreCase = true)) {
+            return false
+        }
+        val hostPart = trimmed.substringAfter("://").substringBefore("/")
+        return hostPart.isNotBlank() && !hostPart.contains(" ")
+    }
+
+    fun setBaseUrl(url: String): Boolean {
+        val trimmed = url.trim()
+        if (!isValidBaseUrl(trimmed)) return false
+        val normalized = if (trimmed.endsWith("/")) trimmed else "$trimmed/"
         prefs.edit().putString(KEY_BASE_URL, normalized).apply()
+        return true
     }
 }

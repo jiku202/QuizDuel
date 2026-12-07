@@ -41,6 +41,27 @@ data class BattleRow(
     val isPending: Boolean get() = "pending".equals(status, ignoreCase = true)
     val isInProgress: Boolean get() = "in_progress".equals(status, ignoreCase = true)
     val isCompleted: Boolean get() = "completed".equals(status, ignoreCase = true)
+
+    fun opponentName(currentUserName: String?): String {
+        val me = currentUserName?.trim()
+        val p1 = player1?.trim()?.takeIf { it.isNotBlank() }
+        val p2 = player2?.trim()?.takeIf { it.isNotBlank() }
+        val p1IsMe = !me.isNullOrBlank() && p1 != null && p1.equals(me, ignoreCase = true)
+        val p2IsMe = !me.isNullOrBlank() && p2 != null && p2.equals(me, ignoreCase = true)
+        return when {
+            p2IsMe && !p1IsMe -> p1 ?: "Opponent"
+            p1IsMe && !p2IsMe -> p2 ?: "Practice Bot"
+            p2 != null && !p2IsMe -> p2
+            p1 != null && !p1IsMe -> p1
+            else -> "Practice Bot"
+        }
+    }
+
+    fun matchupLabel(): String {
+        val p1 = player1?.trim()?.takeIf { it.isNotBlank() } ?: "Player 1"
+        val p2 = player2?.trim()?.takeIf { it.isNotBlank() } ?: "Practice Bot"
+        return "$p1 vs $p2"
+    }
 }
 
 data class BattleQuestion(
@@ -68,6 +89,27 @@ data class BattleDetail(
     val isPending: Boolean get() = "pending".equals(status, ignoreCase = true)
     val isInProgress: Boolean get() = "in_progress".equals(status, ignoreCase = true)
     val isCompleted: Boolean get() = "completed".equals(status, ignoreCase = true)
+
+    fun opponentName(currentUserName: String?): String {
+        val me = currentUserName?.trim()
+        val p1 = player1?.trim()?.takeIf { it.isNotBlank() }
+        val p2 = player2?.trim()?.takeIf { it.isNotBlank() }
+        val p1IsMe = !me.isNullOrBlank() && p1 != null && p1.equals(me, ignoreCase = true)
+        val p2IsMe = !me.isNullOrBlank() && p2 != null && p2.equals(me, ignoreCase = true)
+        return when {
+            p2IsMe && !p1IsMe -> p1 ?: "Opponent"
+            p1IsMe && !p2IsMe -> p2 ?: "Practice Bot"
+            p2 != null && !p2IsMe -> p2
+            p1 != null && !p1IsMe -> p1
+            else -> "Practice Bot"
+        }
+    }
+
+    fun matchupLabel(): String {
+        val p1 = player1?.trim()?.takeIf { it.isNotBlank() } ?: "Player 1"
+        val p2 = player2?.trim()?.takeIf { it.isNotBlank() } ?: "Practice Bot"
+        return "$p1 vs $p2"
+    }
 }
 
 data class SubmitResponse(
