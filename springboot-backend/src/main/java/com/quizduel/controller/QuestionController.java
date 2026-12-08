@@ -35,12 +35,13 @@ public class QuestionController {
         this.guard = guard;
     }
 
-    /** GET /api/questions?sectionId=&topic= */
+    /** GET /api/questions?topicId=  or  ?sectionId=&topic= */
     @GetMapping
     public List<QuestionDto> list(@RequestHeader(value = AUTH, required = false) String auth,
                                   @RequestParam(value = "sectionId", required = false) String sectionId,
-                                  @RequestParam(value = "topic", required = false) String topic) {
-        return questions.list(guard.requireRole(auth, "teacher"), sectionId, topic);
+                                  @RequestParam(value = "topic", required = false) String topic,
+                                  @RequestParam(value = "topicId", required = false) Long topicId) {
+        return questions.list(guard.requireRole(auth, "teacher"), sectionId, topic, topicId);
     }
 
     /** GET /api/questions/topics?sectionId= */
@@ -50,7 +51,7 @@ public class QuestionController {
         return questions.topics(guard.requireRole(auth, "teacher"), sectionId);
     }
 
-    /** POST /api/questions {sectionId, topic, text, choices:{A,B,C,D}, correctAnswer, difficulty?} */
+    /** POST /api/questions {topicId (or sectionId + topic), text, choices:{A,B,C,D}, correctAnswer, difficulty?} */
     @PostMapping
     public ResponseEntity<QuestionDto> create(@RequestHeader(value = AUTH, required = false) String auth,
                                               @RequestBody QuestionRequest body) {

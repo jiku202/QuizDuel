@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.quizduel.android.core.network.NetworkResult
 import com.quizduel.android.data.model.BattleRow
+import com.quizduel.android.data.model.BattleSeries
 import com.quizduel.android.data.model.SectionDto
 import com.quizduel.android.data.model.UserDto
 import com.quizduel.android.data.repository.AuthRepository
@@ -22,6 +23,7 @@ data class StudentUiState(
     val totalPoints: Int = 0,
     val sections: List<SectionDto> = emptyList(),
     val todaysBattles: List<BattleRow> = emptyList(),
+    val upcoming: List<BattleSeries> = emptyList(),
     val errorMessage: String? = null,
     val successMessage: String? = null,
     val isJoiningSection: Boolean = false
@@ -57,6 +59,9 @@ class StudentViewModel(
             val battlesResult = battleRepository.getMyTodaysBattles()
             val battlesList = battlesResult.getOrNull() ?: emptyList()
 
+            // Repeating battles (upcoming / paused / recently finalized)
+            val upcomingList = battleRepository.getMyUpcoming().getOrNull() ?: emptyList()
+
             // Backend stores student points per class in enrollments.points (users.total_points is 0)
             var aggregatedPoints = currentUser?.totalPoints ?: 0
             if (currentUser != null && sectionsList.isNotEmpty()) {
@@ -88,6 +93,7 @@ class StudentViewModel(
                 totalPoints = aggregatedPoints,
                 sections = sectionsList,
                 todaysBattles = battlesList,
+                upcoming = upcomingList,
                 errorMessage = errorMsg
             )
         }

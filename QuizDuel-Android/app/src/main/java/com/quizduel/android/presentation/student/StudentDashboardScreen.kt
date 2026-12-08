@@ -23,6 +23,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.quizduel.android.core.theme.*
 import com.quizduel.android.data.model.BattleRow
+import com.quizduel.android.data.model.BattleSeries
 import com.quizduel.android.data.model.SectionDto
 import com.quizduel.android.presentation.common.*
 
@@ -161,7 +162,7 @@ fun StudentDashboardScreen(
 
             // Today's Battle Banner / Highlight
             item {
-                val pendingBattle = state.todaysBattles.firstOrNull { it.isPending || it.isInProgress }
+                val pendingBattle = state.todaysBattles.firstOrNull { (it.isPending || it.isInProgress) && !it.isPaused }
                 if (pendingBattle != null) {
                     Card(
                         modifier = Modifier
@@ -193,6 +194,13 @@ fun StudentDashboardScreen(
                                 Text(
                                     text = pendingBattle.battleTime ?: "Daily",
                                     style = MaterialTheme.typography.labelSmall,
+                                    color = Slate300
+                                )
+                            }
+                            pendingBattle.setName?.takeIf { it.isNotBlank() }?.let {
+                                Text(
+                                    text = it,
+                                    style = MaterialTheme.typography.labelMedium,
                                     color = Slate300
                                 )
                             }
@@ -257,6 +265,22 @@ fun StudentDashboardScreen(
                         battle = battle,
                         onPlayClick = { onNavigateToPlayBattle(battle.id) }
                     )
+                }
+            }
+
+            // Repeating battles: upcoming / paused / finalized
+            if (state.upcoming.isNotEmpty()) {
+                item {
+                    Text(
+                        text = "Battle Schedule",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Slate900,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+                items(state.upcoming) { series ->
+                    UpcomingSeriesCard(series = series)
                 }
             }
 
@@ -360,6 +384,16 @@ fun StudentBattleCard(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f)) {
+                battle.setName?.takeIf { it.isNotBlank() }?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = PrimaryBlue,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 Text(
                     text = battle.topic ?: "Daily Match",
                     style = MaterialTheme.typography.titleMedium,
@@ -395,6 +429,13 @@ fun StudentBattleCard(
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
+                    if (battle.isPaused) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        SeriesStatusBadge(status = "paused")
+                    } else if (battle.isFinalized) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        SeriesStatusBadge(status = "finalized")
+                    }
                     if (battle.isCompleted && battle.winner != null) {
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
@@ -415,6 +456,17 @@ fun StudentBattleCard(
                 ) {
                     Text("Score: ${battle.player1Score}–${battle.player2Score}", fontSize = 12.sp)
                 }
+            } else if (battle.isPaused) {
+                Button(
+                    onClick = {},
+                    enabled = false,
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Icon(Icons.Default.Pause, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Paused", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
             } else {
                 Button(
                     onClick = onPlayClick,
@@ -424,6 +476,133 @@ fun StudentBattleCard(
                 ) {
                     Text("Play", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
+            }
+        }
+    }
+}
+
+/** Small pill for a repeating battle's state: Upcoming, Paused or Finalized. */
+@Composable
+fun SeriesStatusBadge(status: String) {
+    val (label, bg, fg) = when (status.lowercase()) {
+        "paused" -> Triple("PAUSED", WarningAmberLight, WarningAmber)
+        "finalized" -> Triple("FINALIZED", Slate200, Slate700)
+        else -> Triple("UPCOMING", PrimaryBlueLight, PrimaryBlue)
+    }
+    Surface(shape = RoundedCornerShape(4.dp), color = bg) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = fg,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+        )
+    }
+}
+
+private val DAY_LABELS = mapOf(
+    "MON" to "Mon", "TUE" to "Tue", "WED" to "Wed", "THU" to "Thu",
+    "FRI" to "Fri", "SAT" to "Sat", "SUN" to "Sun"
+)
+
+private fun describeDays(days: List<String>): String {
+    val set = days.map { it.uppercase() }.toSet()
+    return when {
+        set.isEmpty() -> "One time"
+        set.size == 7 -> "Every day"
+        set == setOf("MON", "TUE", "WED", "THU", "FRI") -> "Weekdays"
+        set == setOf("SAT", "SUN") -> "Weekends"
+        else -> DAY_LABELS.keys.filter { it in set }.joinToString(", ") { DAY_LABELS.getValue(it) }
+    }
+}
+
+private fun prettyDate(iso: String?): String? {
+    if (iso.isNullOrBlank()) return null
+    return try {
+        val d = java.time.LocalDate.parse(iso)
+        val today = java.time.LocalDate.now()
+        when (d) {
+            today -> "Today"
+            today.plusDays(1) -> "Tomorrow"
+            else -> d.format(java.time.format.DateTimeFormatter.ofPattern("EEE, MMM d"))
+        }
+    } catch (e: Exception) {
+        iso
+    }
+}
+
+@Composable
+fun UpcomingSeriesCard(series: BattleSeries) {
+    val accent = when {
+        series.isPaused -> WarningAmber
+        series.isFinalized -> Slate400
+        else -> PrimaryBlue
+    }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = PureWhite),
+        border = CardDefaults.outlinedCardBorder()
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(shape = CircleShape, color = accent.copy(alpha = 0.12f), modifier = Modifier.size(40.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = when {
+                            series.isPaused -> Icons.Default.Pause
+                            series.isFinalized -> Icons.Default.Flag
+                            else -> Icons.Default.Event
+                        },
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = series.name?.takeIf { it.isNotBlank() } ?: "Battle",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    SeriesStatusBadge(status = series.status)
+                }
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = listOfNotNull(
+                        series.sectionName,
+                        series.topic?.takeIf { it.isNotBlank() } ?: "Random topic"
+                    ).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Slate600,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val detail = when {
+                    series.isPaused -> "Paused by your teacher · ${describeDays(series.repeatDays)}"
+                    series.isFinalized -> "Finalized · no new battles" +
+                        (prettyDate(series.lastRunDate)?.let { " (last: $it)" } ?: "")
+                    else -> listOfNotNull(
+                        prettyDate(series.nextDate)?.let { "Next: $it" },
+                        series.battleTime,
+                        describeDays(series.repeatDays)
+                    ).joinToString(" · ")
+                }
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = accent,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
     }

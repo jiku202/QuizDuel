@@ -10,7 +10,13 @@ public final class SectionDtos {
     /** memberEmails is optional: registered student emails to enroll right away. */
     public record CreateSectionRequest(String name, String gradeLevel, String subject, List<String> memberEmails) {}
 
-    public record UpdateSectionRequest(String name, String gradeLevel, String subject, String battleTime, Boolean weekendBattles) {}
+    /**
+     * Every field is optional (null = unchanged). battleDays = days the battles repeat on, e.g. ["MON","WED"]
+     * ([] = no repeat). battleTopic = topic for repeating battles ("" = a random topic each time).
+     * battleName = name repeating battles get ("" = default).
+     */
+    public record UpdateSectionRequest(String name, String gradeLevel, String subject, String battleTime, Boolean weekendBattles,
+                                       List<String> battleDays, String battleTopic, String battleName) {}
 
     public record AddMembersRequest(List<String> emails) {}
 
@@ -19,10 +25,14 @@ public final class SectionDtos {
 
     public record JoinSectionRequest(String joinCode) {}
 
-    /** studentCount is only filled in for teachers (omitted from the JSON when null). */
+    /**
+     * studentCount is only filled in for teachers (omitted from the JSON when null).
+     * battleDays = days the battles repeat on ([] = no repeat); battleTopic omitted = a random topic each time.
+     */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record SectionDto(long id, String name, String gradeLevel, String subject, String joinCode,
-                             String battleTime, boolean weekendBattles, Integer studentCount) {}
+                             String battleTime, boolean weekendBattles, Integer studentCount,
+                             List<String> battleDays, String battleTopic, String battleName) {}
 
     public record JoinResponse(boolean joined, SectionDto section) {}
 
@@ -33,5 +43,6 @@ public final class SectionDtos {
 
     /** Internal row used by services (not sent to the client). */
     public record SectionRow(long id, long teacherId, String name, String gradeLevel, String subject,
-                             String joinCode, String battleTime, boolean weekendBattles) {}
+                             String joinCode, String battleTime, boolean weekendBattles,
+                             String battleDays, String battleTopic, String battleName) {}
 }

@@ -27,6 +27,10 @@ class BattleRepository(private val apiClient: ApiClient) {
         return safeApiCall { apiClient.getService().getMyTodaysBattles() }
     }
 
+    suspend fun getMyUpcoming(): NetworkResult<List<BattleSeries>> {
+        return safeApiCall { apiClient.getService().getMyUpcoming() }
+    }
+
     suspend fun getBattleDetail(battleId: Long): NetworkResult<BattleDetail> {
         return safeApiCall { apiClient.getService().getBattleDetail(battleId) }
     }

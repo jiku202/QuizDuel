@@ -16,7 +16,6 @@ export default function Settings() {
   const section = list.find((s) => String(s.id) === selectedId);
 
   const battleTime = edits.battleTime ?? section?.battleTime ?? "15:00";
-  const weekendBattles = edits.weekendBattles ?? section?.weekendBattles ?? false;
 
   function pickSection(id) {
     setPicked(id);
@@ -28,7 +27,7 @@ export default function Settings() {
     e.preventDefault();
     setMessage({ type: "", text: "" });
     try {
-      await api.updateSection(selectedId, { battleTime, weekendBattles });
+      await api.updateSection(selectedId, { battleTime });
       setEdits({});
       setMessage({ type: "success", text: "Settings saved." });
       sections.reload();
@@ -43,23 +42,19 @@ export default function Settings() {
         <StateMessage loading={sections.loading} error={sections.error} />
         {sections.data && list.length === 0 && <div className="muted">Create a section first.</div>}
         {section && (
-          <form onSubmit={handleSave} style={{ maxWidth: 360 }}>
+          <form onSubmit={handleSave} style={{ maxWidth: 420 }}>
             <div className="field">
               <label>Section</label>
               <SectionPicker sections={list} value={selectedId} onChange={pickSection} />
             </div>
             <div className="field">
-              <label>Daily Battle Time</label>
+              <label>Default Battle Time</label>
               <input type="time" value={battleTime} onChange={(e) => setEdits({ ...edits, battleTime: e.target.value })} required />
             </div>
-            <label className="check field">
-              <input
-                type="checkbox"
-                checked={weekendBattles}
-                onChange={(e) => setEdits({ ...edits, weekendBattles: e.target.checked })}
-              />
-              <span>Allow weekend battles</span>
-            </label>
+            <div className="hint" style={{ marginBottom: 14 }}>
+              New battles start at this time. To make a battle repeat on certain days — and to pause, resume or finalize it —
+              use the Battles page (Generate, or Edit on a battle).
+            </div>
             {message.text && <div className={`notice ${message.type}`} style={{ marginBottom: 12 }}>{message.text}</div>}
             <button className="btn solid" type="submit">Save Settings</button>
           </form>

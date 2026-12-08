@@ -28,6 +28,9 @@ data class QuizPlayUiState(
     val currentQuestion: BattleQuestion?
         get() = battle?.questions?.getOrNull(currentQuestionIndex)
 
+    val isPaused: Boolean
+        get() = battle?.let { it.paused && !it.isCompleted } ?: false
+
     val totalQuestions: Int
         get() = battle?.questions?.size ?: 0
 
@@ -62,7 +65,8 @@ class QuizPlayViewModel(
                         battle = detail,
                         isFinished = alreadyCompleted
                     )
-                    if (!alreadyCompleted && detail.questions.isNotEmpty()) {
+                    // A paused battle can't be played until the teacher resumes it
+                    if (!alreadyCompleted && !detail.paused && detail.questions.isNotEmpty()) {
                         startTimer()
                     }
                 }

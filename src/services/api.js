@@ -60,10 +60,10 @@ export const api = {
   getBadges: () => request("GET", "/badges"),
 
   // topics (inside a section's question bank)
+  // a topic can be in several sections; its questions are shared by all of them
   listTopics: (sectionId) => request("GET", `/topics${qs({ sectionId })}`), // no sectionId = all sections
-  createTopic: (body) => request("POST", "/topics", body),
-  copyTopic: (id, body) => request("POST", `/topics/${id}/copy`, body),
-  renameTopic: (id, name) => request("PUT", `/topics/${id}`, { name }),
+  createTopic: (body) => request("POST", "/topics", body), // { name, sectionIds: [..] }
+  updateTopic: (id, body) => request("PUT", `/topics/${id}`, body), // { name?, sectionIds? }
   deleteTopic: (id) => request("DELETE", `/topics/${id}`),
 
   // questions
@@ -76,8 +76,15 @@ export const api = {
   // battles
   getTodaysBattles: (params) => request("GET", `/battles/today${qs(params)}`),
   getBattleLog: (params) => request("GET", `/battles/log${qs(params)}`),
-  generateBattles: (sectionId, battleTime, weekendBattles) =>
-    request("POST", "/battles/generate", { sectionId, battleTime, weekendBattles }),
+  // { sectionId, name, battleTime, topic ("" = random), battleDays: ["MON", ...] ([] = no repeat) }
+  generateBattles: (body) => request("POST", "/battles/generate", body),
+  // named battles (one per "Generate"), each with its matches
+  getBattleSets: (params) => request("GET", `/battles/sets${qs(params)}`),
+  updateBattleSet: (id, body) => request("PUT", `/battles/sets/${id}`, body), // { name?, battleTime?, topic?, repeatDays? }
+  deleteBattleSet: (id) => request("DELETE", `/battles/sets/${id}`),
+  // repeating battles: active / paused / finalized
+  getBattleSeries: (params) => request("GET", `/battles/series${qs(params)}`),
+  seriesAction: (id, action) => request("POST", `/battles/series/${id}/${action}`), // pause | resume | finalize
 
   // insights
   getDashboard: (params) => request("GET", `/dashboard${qs(params)}`),

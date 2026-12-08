@@ -42,14 +42,25 @@ public class QuestionService {
         choices.put("B", rs.getString("choice_b"));
         choices.put("C", rs.getString("choice_c"));
         choices.put("D", rs.getString("choice_d"));
+        long topicId = rs.getLong("topic_id");
         return new QuestionDto(rs.getLong("id"), rs.getLong("section_id"), rs.getString("topic"), rs.getString("text"),
-                choices, rs.getString("correct_answer"), rs.getString("difficulty"));
+                choices, rs.getString("correct_answer"), rs.getString("difficulty"), rs.wasNull() ? null : topicId);
     };
 
-    public List<QuestionDto> list(CurrentUser teacher, String sectionId, String topic) {
+    /** Topics that are in any of these sections. */
+    private static String topicsIn(List<Long> sectionIds) {
+        return "SELECT ts.topic_id FROM topic_sections ts WHERE ts.section_id IN (" + SectionScope.placeholders(sectionIds) + ")";
+    }
+
+    /** By topicId, or by section(s) and optionally topic name (older clients). */
+    public List<QuestionDto> list(CurrentUser teacher, String sectionId, String topic, Long topicId) {
+        if (topicId != null) {
+            topics.ownedIds(teacher, topicId);
+            return jdbc.query("SELECT * FROM questions WHERE topic_id = ? ORDER BY id", ROW, topicId);
+        }
         List<Long> ids = scope.teacherSectionIds(teacher, sectionId);
         List<Object> params = new ArrayList<>(ids);
-        String sql = "SELECT * FROM questions WHERE section_id IN (" + SectionScope.placeholders(ids) + ")";
+        String sql = "SELECT * FROM questions WHERE topic_id IN (" + topicsIn(ids) + ")";
         if (topic != null && !topic.isBlank()) {
             sql += " AND topic = ?";
             params.add(topic);
@@ -60,40 +71,48 @@ public class QuestionService {
     public List<String> topics(CurrentUser teacher, String sectionId) {
         List<Long> ids = scope.teacherSectionIds(teacher, sectionId);
         return jdbc.queryForList(
-                "SELECT DISTINCT topic FROM questions WHERE section_id IN (" + SectionScope.placeholders(ids) + ") ORDER BY topic",
+                "SELECT DISTINCT topic FROM questions WHERE topic_id IN (" + topicsIn(ids) + ") ORDER BY topic",
                 String.class, ids.toArray());
     }
 
     @Transactional
     public QuestionDto create(CurrentUser teacher, QuestionRequest b) {
-        Validation.required("sectionId", b.sectionId());
         validate(b, false);
-        long sectionId = sections.getOwned(teacher, b.sectionId()).id();
-        String topic = b.topic().trim();
-        topics.ensure(sectionId, topic);
+        long topicId;
+        if (b.topicId() != null) {
+            topicId = topics.ownedIds(teacher, b.topicId())[0];
+        } else {
+            Validation.required("sectionId", b.sectionId(), "topic", b.topic());
+            if (b.topic().isBlank()) throw ApiException.badRequest("topic cannot be empty");
+            topicId = topics.ensure(sections.getOwned(teacher, b.sectionId()).id(), b.topic().trim());
+        }
+        long home = topics.ownedIds(teacher, topicId)[1];
         long id = Jdbc.insertReturningId(jdbc,
-                "INSERT INTO questions (section_id, topic, text, choice_a, choice_b, choice_c, choice_d, correct_answer, difficulty) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                sectionId, topic, b.text(), b.choices().get("A"), b.choices().get("B"), b.choices().get("C"),
+                "INSERT INTO questions (section_id, topic_id, topic, text, choice_a, choice_b, choice_c, choice_d, correct_answer, difficulty) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                home, topicId, topics.nameOf(topicId), b.text(), b.choices().get("A"), b.choices().get("B"), b.choices().get("C"),
                 b.choices().get("D"), b.correctAnswer(), b.difficulty() != null ? b.difficulty() : "Easy");
         return jdbc.query("SELECT * FROM questions WHERE id = ?", ROW, id).get(0);
     }
 
-    /** Any subset of the create fields. */
+    /** Any subset of the create fields. topicId (or a topic name) moves the question to another topic. */
     @Transactional
     public QuestionDto update(CurrentUser teacher, long id, QuestionRequest b) {
         QuestionDto q = owned(teacher, id);
         validate(b, true);
-        String topic = q.topic();
-        if (b.topic() != null) {
+        Long topicId = q.topicId();
+        if (b.topicId() != null) {
+            topicId = topics.ownedIds(teacher, b.topicId())[0];
+        } else if (b.topic() != null && !b.topic().trim().equalsIgnoreCase(q.topic())) {
             if (b.topic().isBlank()) throw ApiException.badRequest("topic cannot be empty");
-            topic = b.topic().trim();
-            topics.ensure(q.sectionId(), topic);   // moving a question to another topic of the same section
+            topicId = topics.ensure(q.sectionId(), b.topic().trim());   // a topic in the question's home section
         }
+        if (topicId == null) topicId = topics.ensure(q.sectionId(), q.topic());
+        long home = topics.ownedIds(teacher, topicId)[1];
         Map<String, String> c = b.choices();
-        jdbc.update("UPDATE questions SET topic = ?, text = ?, choice_a = ?, choice_b = ?, choice_c = ?, choice_d = ?, "
-                        + "correct_answer = ?, difficulty = ? WHERE id = ?",
-                topic,
+        jdbc.update("UPDATE questions SET section_id = ?, topic_id = ?, topic = ?, text = ?, choice_a = ?, choice_b = ?, choice_c = ?, "
+                        + "choice_d = ?, correct_answer = ?, difficulty = ? WHERE id = ?",
+                home, topicId, topics.nameOf(topicId),
                 b.text() != null ? b.text() : q.text(),
                 c != null && c.get("A") != null ? c.get("A") : q.choices().get("A"),
                 c != null && c.get("B") != null ? c.get("B") : q.choices().get("B"),
@@ -120,7 +139,7 @@ public class QuestionService {
     }
 
     private void validate(QuestionRequest b, boolean partial) {
-        if (!partial) Validation.required("topic", b.topic(), "text", b.text(), "choices", b.choices(), "correctAnswer", b.correctAnswer());
+        if (!partial) Validation.required("text", b.text(), "choices", b.choices(), "correctAnswer", b.correctAnswer());
         if (b.choices() != null) {
             for (String letter : LETTERS) {
                 String v = b.choices().get(letter);

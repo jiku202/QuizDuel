@@ -126,3 +126,77 @@ UPDATE users SET total_points = 0 WHERE total_points > 0;
 
 -- Time of day a generated battle is scheduled for.
 ALTER TABLE battles ADD COLUMN IF NOT EXISTS battle_time VARCHAR(5);
+
+-- Repeating battles: the days a section's battles are generated automatically ("MON,WED,FRI"; empty = no repeat),
+-- the topic they use (NULL = a random topic each time) and the last day they were generated.
+ALTER TABLE sections ADD COLUMN IF NOT EXISTS battle_days VARCHAR(30) NOT NULL DEFAULT '';
+ALTER TABLE sections ADD COLUMN IF NOT EXISTS battle_topic VARCHAR(120);
+ALTER TABLE sections ADD COLUMN IF NOT EXISTS last_auto_date VARCHAR(10);
+
+-- Generating again on the same day adds a new round instead of replacing the earlier one.
+ALTER TABLE battles ADD COLUMN IF NOT EXISTS round_no INT NOT NULL DEFAULT 1;
+
+-- ---------- Named battles ----------
+-- Each time battles are generated they form one named battle (a set of matches) that can be edited or deleted.
+CREATE TABLE IF NOT EXISTS battle_sets (
+  id           BIGINT AUTO_INCREMENT PRIMARY KEY,
+  section_id   BIGINT NOT NULL,
+  name         VARCHAR(120) NOT NULL,
+  battle_date  VARCHAR(10) NOT NULL,
+  battle_time  VARCHAR(5)  NOT NULL,
+  topic        VARCHAR(120),
+  random_topic BOOLEAN NOT NULL DEFAULT FALSE,
+  round_no     INT NOT NULL DEFAULT 1,
+  auto         BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (section_id) REFERENCES sections(id) ON DELETE CASCADE
+);
+ALTER TABLE battles ADD COLUMN IF NOT EXISTS set_id BIGINT;
+-- points each player gained (+) or lost (-) when the match finished, so deleting a battle can undo them
+ALTER TABLE battles ADD COLUMN IF NOT EXISTS p1_points INT;
+ALTER TABLE battles ADD COLUMN IF NOT EXISTS p2_points INT;
+-- name repeating battles get
+ALTER TABLE sections ADD COLUMN IF NOT EXISTS battle_name VARCHAR(120);
+
+-- One-time: battles from before named battles get one battle per section, day and round.
+INSERT INTO battle_sets (section_id, name, battle_date, battle_time, topic, round_no)
+  SELECT b.section_id, CONCAT('Round ', b.round_no), b.battle_date, COALESCE(MIN(b.battle_time), '15:00'), MIN(b.topic), b.round_no
+  FROM battles b WHERE b.set_id IS NULL GROUP BY b.section_id, b.battle_date, b.round_no;
+UPDATE battles b SET set_id = (SELECT MAX(s.id) FROM battle_sets s
+    WHERE s.section_id = b.section_id AND s.battle_date = b.battle_date AND s.round_no = b.round_no)
+  WHERE b.set_id IS NULL;
+
+-- ---------- Topics shared by several sections ----------
+-- A topic can be in several sections; its questions are shared by all of them.
+-- topics.section_id / questions.section_id are the "home" section, always one of the topic's sections.
+CREATE TABLE IF NOT EXISTS topic_sections (
+  topic_id    BIGINT NOT NULL,
+  section_id  BIGINT NOT NULL,
+  PRIMARY KEY (topic_id, section_id),
+  FOREIGN KEY (topic_id)   REFERENCES topics(id)   ON DELETE CASCADE,
+  FOREIGN KEY (section_id) REFERENCES sections(id) ON DELETE CASCADE
+);
+ALTER TABLE questions ADD COLUMN IF NOT EXISTS topic_id BIGINT;
+
+-- ---------- Repeating battles, one schedule per named battle ----------
+-- A repeating battle: every week on repeat_days a new named battle (battle_sets row) is created from it.
+-- status: active = repeating; paused = on hold (no new battles, its unplayed matches can't be played);
+-- finalized = stopped for good (no new battles; matches already created can still be finished).
+CREATE TABLE IF NOT EXISTS battle_series (
+  id             BIGINT AUTO_INCREMENT PRIMARY KEY,
+  section_id     BIGINT NOT NULL,
+  name           VARCHAR(120) NOT NULL,
+  battle_time    VARCHAR(5)   NOT NULL,
+  topic          VARCHAR(120),                -- NULL = a random topic each time
+  repeat_days    VARCHAR(30)  NOT NULL,       -- "MON,WED,FRI"
+  status         VARCHAR(10)  NOT NULL DEFAULT 'active' CHECK (status IN ('active','paused','finalized')),
+  last_run_date  VARCHAR(10),
+  created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (section_id) REFERENCES sections(id) ON DELETE CASCADE
+);
+ALTER TABLE battle_sets ADD COLUMN IF NOT EXISTS series_id BIGINT;
+
+-- One-time: a section-wide repeat schedule (from before) becomes a repeating battle of that section.
+INSERT INTO battle_series (section_id, name, battle_time, topic, repeat_days, last_run_date)
+  SELECT id, COALESCE(battle_name, 'Battle'), battle_time, battle_topic, battle_days, last_auto_date FROM sections WHERE battle_days <> '';
+UPDATE sections SET battle_days = '' WHERE battle_days <> '';

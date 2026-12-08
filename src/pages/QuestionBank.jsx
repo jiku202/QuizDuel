@@ -9,6 +9,7 @@ import Notice from "../components/ui/Notice";
 import SortControl, { BY_NEWEST, alpha } from "../components/ui/SortControl";
 import EmptyState from "../components/ui/EmptyState";
 import Pill from "../components/ui/Pill";
+import Modal from "../components/ui/Modal";
 import { DIFFICULTY_TONE } from "../utils/badges";
 import { useSort } from "../hooks/useSort";
 import { useApi } from "../hooks/useApi";
@@ -31,7 +32,22 @@ const QUESTION_SORTS = [
   { label: "Hardest first", key: "difficulty", dir: "desc" },
 ];
 const DIFFICULTY_ORDER = { Easy: 1, Medium: 2, Hard: 3 };
-const EMPTY_TOPIC = { mode: "new", name: "", existingId: "", copyQuestions: true };
+const EMPTY_TOPIC = { name: "", sectionIds: [] };
+
+// Checkboxes for the sections a topic is in (its questions are shared by all of them).
+function SectionChecks({ sections, value, onChange }) {
+  const toggle = (id) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      {sections.map((s) => (
+        <label key={s.id} className="check">
+          <input type="checkbox" checked={value.includes(s.id)} onChange={() => toggle(s.id)} />
+          <span>{s.name}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
 
 // Returns the rows for the current page plus the (clamped) page number.
 function paginate(rows, page) {
@@ -51,9 +67,7 @@ export default function QuestionBank() {
   const [topicPage, setTopicPage] = useState(1);
   const [showTopicForm, setShowTopicForm] = useState(false);
   const [topicForm, setTopicForm] = useState(EMPTY_TOPIC);
-  const [addSection, setAddSection] = useState(""); // target section when viewing "All"
-  const [renamingId, setRenamingId] = useState(null);
-  const [renameValue, setRenameValue] = useState("");
+  const [editingTopic, setEditingTopic] = useState(null); // { topic, name, sectionIds, error }
   const [openTopicId, setOpenTopicId] = useState(null); // questions only show for the opened topic
 
   // questions
@@ -68,13 +82,13 @@ export default function QuestionBank() {
   // every topic of every section; the picked section only filters what is shown
   const topics = useApi(() => api.listTopics(""));
   const allTopics = !topics.loading && topics.data ? topics.data : [];
-  const topicList = sectionId ? allTopics.filter((t) => String(t.sectionId) === sectionId) : allTopics;
+  const topicList = sectionId ? allTopics.filter((t) => t.sections.some((s) => String(s.id) === sectionId)) : allTopics;
   const openTopic = allTopics.find((t) => t.id === openTopicId);
   const topicSort = useSort(topicList, "sectionName", "asc");
 
   const questions = useApi(
-    () => (openTopic ? api.getQuestions({ sectionId: openTopic.sectionId, topic: openTopic.name }) : Promise.resolve([])),
-    [openTopic?.sectionId, openTopic?.name]
+    () => (openTopic ? api.getQuestions({ topicId: openTopic.id }) : Promise.resolve([])),
+    [openTopic?.id, openTopic?.name]
   );
 
   const questionList = !questions.loading && questions.data ? questions.data : [];
@@ -83,13 +97,6 @@ export default function QuestionBank() {
   const topicsView = paginate(topicSort.sorted, topicPage);
   const questionsView = paginate(questionSort.sorted, questionPage);
 
-  // where a new topic goes, and which existing topics could be added there
-  const targetSection = sectionId || addSection || (sectionList[0] ? String(sectionList[0].id) : "");
-  const existingChoices = allTopics.filter(
-    (t) =>
-      String(t.sectionId) !== targetSection &&
-      !allTopics.some((x) => String(x.sectionId) === targetSection && x.name.toLowerCase() === t.name.toLowerCase())
-  );
 
   const notify = (type, text) => setMessage({ type, text });
   const clearMessage = () => setMessage({ type: "", text: "" });
@@ -106,7 +113,6 @@ export default function QuestionBank() {
     setOpenTopicId(null);
     setTopicPage(1);
     setShowTopicForm(false);
-    setRenamingId(null);
     closeQuestionForm();
     clearMessage();
   }
@@ -117,28 +123,24 @@ export default function QuestionBank() {
     setOpenTopicId(t.id === openTopicId ? null : t.id);
   }
 
-  // ---------- topics: create / add existing / rename / delete ----------
+  const sectionNames = (t) => t.sections.map((s) => s.name).join(", ");
+
+  // ---------- topics: create / edit (name + sections) / delete ----------
   function toggleTopicForm() {
     setShowTopicForm(!showTopicForm);
-    setTopicForm(EMPTY_TOPIC);
+    // a new topic starts in the section being viewed (or the first one)
+    const start = sectionId ? Number(sectionId) : sectionList[0]?.id;
+    setTopicForm({ ...EMPTY_TOPIC, sectionIds: start ? [start] : [] });
     clearMessage();
   }
 
   async function handleAddTopic(e) {
     e.preventDefault();
     try {
-      let t;
-      if (topicForm.mode === "existing") {
-        t = await api.copyTopic(topicForm.existingId, {
-          sectionId: Number(targetSection),
-          copyQuestions: topicForm.copyQuestions,
-        });
-      } else {
-        t = await api.createTopic({ sectionId: Number(targetSection), name: topicForm.name });
-      }
+      const t = await api.createTopic({ name: topicForm.name, sectionIds: topicForm.sectionIds });
       setShowTopicForm(false);
       setTopicForm(EMPTY_TOPIC);
-      notify("success", `Topic "${t.name}" added to ${t.sectionName}.`);
+      notify("success", `Topic "${t.name}" added to ${sectionNames(t)}.`);
       topics.reload();
       setTopicPage(1);
     } catch (err) {
@@ -146,15 +148,22 @@ export default function QuestionBank() {
     }
   }
 
-  async function handleRename(e, t) {
+  function openEditTopic(t) {
+    clearMessage();
+    setEditingTopic({ topic: t, name: t.name, sectionIds: t.sections.map((s) => s.id), error: "" });
+  }
+
+  async function handleEditTopic(e) {
     e.preventDefault();
+    const { topic, name, sectionIds } = editingTopic;
     try {
-      await api.renameTopic(t.id, renameValue);
-      setRenamingId(null);
-      notify("success", "Topic renamed.");
+      const saved = await api.updateTopic(topic.id, { name, sectionIds });
+      setEditingTopic(null);
+      notify("success", `Topic "${saved.name}" saved — in ${sectionNames(saved)}.`);
       topics.reload();
+      questions.reload();
     } catch (err) {
-      notify("error", err.message);
+      setEditingTopic({ ...editingTopic, error: err.message });
     }
   }
 
@@ -162,9 +171,11 @@ export default function QuestionBank() {
     setConfirm({
       title: "Delete topic?",
       label: "Delete",
-      body: t.questionCount
-        ? `"${t.name}" in ${t.sectionName} and its ${t.questionCount} question${t.questionCount > 1 ? "s" : ""} will be permanently deleted.`
-        : `"${t.name}" in ${t.sectionName} will be permanently deleted.`,
+      body:
+        (t.questionCount
+          ? `"${t.name}" and its ${t.questionCount} question${t.questionCount > 1 ? "s" : ""} will be permanently deleted`
+          : `"${t.name}" will be permanently deleted`) +
+        (t.sections.length > 1 ? ` from all ${t.sections.length} sections it's in (${sectionNames(t)}).` : "."),
       run: async () => {
         await api.deleteTopic(t.id);
         if (openTopicId === t.id) setOpenTopicId(null);
@@ -177,7 +188,7 @@ export default function QuestionBank() {
   // ---------- questions: create / edit (move) / delete ----------
   function openNew() {
     setEditingId(null);
-    setForm({ ...EMPTY_Q, topic: openTopic.name });
+    setForm({ ...EMPTY_Q, topicId: openTopic.id });
     setFormError("");
     setShowForm(true);
   }
@@ -185,7 +196,7 @@ export default function QuestionBank() {
   function openEdit(q) {
     setEditingId(q.id);
     setForm({
-      topic: q.topic,
+      topicId: q.topicId ?? openTopic.id,
       text: q.text,
       ...q.choices,
       correctAnswer: q.correctAnswer,
@@ -199,7 +210,7 @@ export default function QuestionBank() {
     e.preventDefault();
     setFormError("");
     const body = {
-      topic: form.topic, // new questions always go into the opened topic; edits may move it
+      topicId: Number(form.topicId), // new questions always go into the opened topic; edits may move it
       text: form.text,
       choices: { A: form.A, B: form.B, C: form.C, D: form.D },
       correctAnswer: form.correctAnswer,
@@ -208,9 +219,10 @@ export default function QuestionBank() {
     try {
       if (editingId) {
         await api.updateQuestion(editingId, body);
-        if (form.topic !== openTopic.name) notify("success", `Question moved to "${form.topic}".`);
+        const moved = allTopics.find((x) => x.id === Number(form.topicId));
+        if (moved && moved.id !== openTopic.id) notify("success", `Question moved to "${moved.name}".`);
       } else {
-        await api.createQuestion({ ...body, sectionId: openTopic.sectionId });
+        await api.createQuestion(body);
       }
       closeQuestionForm();
       questions.reload();
@@ -243,7 +255,10 @@ export default function QuestionBank() {
     }
   }
 
-  const sameSectionTopics = openTopic ? allTopics.filter((x) => x.sectionId === openTopic.sectionId) : [];
+  // a question can move to any topic that shares a section with its current topic
+  const moveTargets = openTopic
+    ? allTopics.filter((x) => x.id === openTopic.id || x.sections.some((s) => openTopic.sections.some((o) => o.id === s.id)))
+    : [];
 
   return (
     <div className="page">
@@ -280,57 +295,18 @@ export default function QuestionBank() {
       {showTopicForm && (
         <Card title="Add Topic">
           <form onSubmit={handleAddTopic}>
-            <div className="radio-row">
-              <label className="check">
-                <input type="radio" name="topic-mode" checked={topicForm.mode === "new"}
-                  onChange={() => setTopicForm({ ...topicForm, mode: "new" })} />
-                <span>New topic</span>
-              </label>
-              <label className="check">
-                <input type="radio" name="topic-mode" checked={topicForm.mode === "existing"}
-                  onChange={() => setTopicForm({ ...topicForm, mode: "existing" })} />
-                <span>Existing topic</span>
-              </label>
+            <div className="field">
+              <label>Topic name</label>
+              <input type="text" placeholder="e.g. Filipino Heroes" value={topicForm.name} maxLength={120}
+                onChange={(e) => setTopicForm({ ...topicForm, name: e.target.value })} required autoFocus />
             </div>
-
-            {!sectionId && (
-              <div className="field">
-                <label>Add to section</label>
-                <SectionPicker sections={sectionList} value={targetSection} onChange={setAddSection} />
-              </div>
-            )}
-
-            {topicForm.mode === "new" ? (
-              <div className="field">
-                <label>Topic name</label>
-                <input type="text" placeholder="e.g. Filipino Heroes" value={topicForm.name}
-                  onChange={(e) => setTopicForm({ ...topicForm, name: e.target.value })} required autoFocus />
-              </div>
-            ) : existingChoices.length === 0 ? (
-              <div className="muted" style={{ marginBottom: 12 }}>
-                No other topics to add. Topics from your other sections show up here.
-              </div>
-            ) : (
-              <>
-                <div className="field">
-                  <label>Topic from another section</label>
-                  <select value={topicForm.existingId}
-                    onChange={(e) => setTopicForm({ ...topicForm, existingId: e.target.value })} required>
-                    <option value="">Select a topic...</option>
-                    {existingChoices.map((t) => (
-                      <option key={t.id} value={t.id}>{t.name} — {t.sectionName} ({t.questionCount})</option>
-                    ))}
-                  </select>
-                </div>
-                <label className="check" style={{ marginBottom: 12 }}>
-                  <input type="checkbox" checked={topicForm.copyQuestions}
-                    onChange={(e) => setTopicForm({ ...topicForm, copyQuestions: e.target.checked })} />
-                  <span>Also copy its questions</span>
-                </label>
-              </>
-            )}
-
-            <button className="btn solid" type="submit" disabled={topicForm.mode === "existing" && existingChoices.length === 0}>
+            <div className="field">
+              <label>Sections</label>
+              <SectionChecks sections={sectionList} value={topicForm.sectionIds}
+                onChange={(ids) => setTopicForm({ ...topicForm, sectionIds: ids })} />
+              <div className="hint">The topic's questions are shared by every section you tick.</div>
+            </div>
+            <button className="btn solid" type="submit" disabled={topicForm.sectionIds.length === 0}>
               Add Topic
             </button>
           </form>
@@ -349,32 +325,29 @@ export default function QuestionBank() {
           const isOpen = t.id === openTopicId;
           return (
             <div key={t.id} className={"topic-item" + (isOpen ? " open" : "")}>
-              {renamingId === t.id ? (
-                <form className="inline-form" style={{ padding: 10 }} onSubmit={(e) => handleRename(e, t)}>
-                  <input type="text" value={renameValue} onChange={(e) => setRenameValue(e.target.value)} required autoFocus />
-                  <button className="btn solid small" type="submit">Save</button>
-                  <button className="btn small" type="button" onClick={() => setRenamingId(null)}>Cancel</button>
-                </form>
-              ) : (
-                <div className="topic-row" onClick={() => toggleTopic(t)}>
-                  <span className="t-arrow">{isOpen ? "▾" : "▸"}</span>
-                  <span className="t-name">{t.name}</span>
-                  {!sectionId && <span className="t-sec">🏫 {t.sectionName}</span>}
-                  <span className="pill teal t-count">{t.questionCount} question{t.questionCount === 1 ? "" : "s"}</span>
-                  <KebabMenu
-                    items={[
-                      { label: "Rename", onClick: () => { setRenamingId(t.id); setRenameValue(t.name); } },
-                      { label: "Delete", danger: true, onClick: () => askDeleteTopic(t) },
-                    ]}
-                  />
-                </div>
-              )}
+              <div className="topic-row" onClick={() => toggleTopic(t)} style={{ flexWrap: "wrap" }}>
+                <span className="t-arrow">{isOpen ? "▾" : "▸"}</span>
+                <span className="t-name">{t.name}</span>
+                {t.sections.map((s) => (
+                  <span key={s.id} className="t-sec">🏫 {s.name}</span>
+                ))}
+                <span className="pill teal t-count">{t.questionCount} question{t.questionCount === 1 ? "" : "s"}</span>
+                <KebabMenu
+                  items={[
+                    { label: "Edit topic", onClick: () => openEditTopic(t) },
+                    { label: "Delete", danger: true, onClick: () => askDeleteTopic(t) },
+                  ]}
+                />
+              </div>
 
               {/* Questions: only visible once the topic row is clicked */}
-              {isOpen && renamingId !== t.id && (
+              {isOpen && (
                 <div className="topic-body">
                   <div className="body-head">
-                    <strong style={{ fontSize: 13 }}>Questions in {t.name} · {t.sectionName}</strong>
+                    <strong style={{ fontSize: 13 }}>
+                      Questions in {t.name}
+                      {t.sections.length > 1 && <span className="muted" style={{ fontWeight: 500 }}> · shared by {sectionNames(t)}</span>}
+                    </strong>
                     {!showForm && (
                       <button className="btn solid small" onClick={openNew}>+ Add Question</button>
                     )}
@@ -395,8 +368,8 @@ export default function QuestionBank() {
                         {editingId && (
                           <div className="field">
                             <label>Topic (change to move this question)</label>
-                            <select value={form.topic} onChange={update("topic")}>
-                              {sameSectionTopics.map((x) => <option key={x.id} value={x.name}>{x.name}</option>)}
+                            <select value={form.topicId} onChange={update("topicId")}>
+                              {moveTargets.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                             </select>
                           </div>
                         )}
@@ -460,6 +433,32 @@ export default function QuestionBank() {
       </div>
 
       <Pager page={topicsView.page} pages={topicsView.pages} onChange={setTopicPage} />
+
+      {editingTopic && (
+        <Modal title={`Edit topic — ${editingTopic.topic.name}`} onClose={() => setEditingTopic(null)} width={440}>
+          <form onSubmit={handleEditTopic}>
+            {editingTopic.error && <div className="notice error" style={{ marginBottom: 10 }}>{editingTopic.error}</div>}
+            <div className="field">
+              <label>Topic name</label>
+              <input type="text" value={editingTopic.name} maxLength={120} required autoFocus
+                onChange={(e) => setEditingTopic({ ...editingTopic, name: e.target.value })} />
+            </div>
+            <div className="field">
+              <label>Sections</label>
+              <SectionChecks sections={sectionList} value={editingTopic.sectionIds}
+                onChange={(ids) => setEditingTopic({ ...editingTopic, sectionIds: ids })} />
+              <div className="hint">
+                Its {editingTopic.topic.questionCount} question{editingTopic.topic.questionCount === 1 ? " is" : "s are"} shared by every
+                section ticked here. Unticking a section only removes the topic from that section — the questions stay.
+              </div>
+            </div>
+            <div className="actions">
+              <button type="button" className="btn" onClick={() => setEditingTopic(null)}>Cancel</button>
+              <button type="submit" className="btn solid" disabled={editingTopic.sectionIds.length === 0}>Save</button>
+            </div>
+          </form>
+        </Modal>
+      )}
 
       {confirm && (
         <ConfirmDialog title={confirm.title} confirmLabel={confirm.label} onConfirm={runConfirm} onCancel={() => setConfirm(null)}>
