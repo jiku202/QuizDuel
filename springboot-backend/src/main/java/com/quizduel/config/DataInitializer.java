@@ -8,6 +8,7 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 
 import com.quizduel.service.DemoDataService;
+import com.quizduel.service.TopicService;
 
 /** Runs once at startup, after the schema exists. */
 @Component
@@ -16,10 +17,12 @@ public class DataInitializer implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(DataInitializer.class);
 
     private final DemoDataService demo;
+    private final TopicService topics;
     private final boolean seedDemo;
 
-    public DataInitializer(DemoDataService demo, @Value("${app.seed-demo-data}") boolean seedDemo) {
+    public DataInitializer(DemoDataService demo, TopicService topics, @Value("${app.seed-demo-data}") boolean seedDemo) {
         this.demo = demo;
+        this.topics = topics;
         this.seedDemo = seedDemo;
     }
 
@@ -29,5 +32,7 @@ public class DataInitializer implements ApplicationRunner {
         if (seedDemo && demo.seedDemoData()) {
             log.info("Seeded demo data. Teacher login: teacher@school.edu.ph / password123 (join code MABINI)");
         }
+        topics.backfill(); // questions/topics from before topics could be in several sections
+
     }
 }

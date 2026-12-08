@@ -36,11 +36,19 @@ data class BattleRow(
     val player1: String? = null,
     val player2: String? = null,
     val winner: String? = null,
-    val battleTime: String? = null
+    val battleTime: String? = null,
+    val round: Int = 0,
+    val setId: Long? = null,
+    val setName: String? = null,
+    val seriesId: Long? = null,
+    val seriesStatus: String? = null,
+    val repeatDays: List<String>? = null
 ) {
     val isPending: Boolean get() = "pending".equals(status, ignoreCase = true)
     val isInProgress: Boolean get() = "in_progress".equals(status, ignoreCase = true)
     val isCompleted: Boolean get() = "completed".equals(status, ignoreCase = true)
+    val isPaused: Boolean get() = "paused".equals(seriesStatus, ignoreCase = true)
+    val isFinalized: Boolean get() = "finalized".equals(seriesStatus, ignoreCase = true)
 
     fun opponentName(currentUserName: String?): String {
         val me = currentUserName?.trim()
@@ -84,6 +92,9 @@ data class BattleDetail(
     val player1: String? = null,
     val player2: String? = null,
     val winner: String? = null,
+    val name: String? = null,
+    val seriesStatus: String? = null,
+    val paused: Boolean = false,
     val questions: List<BattleQuestion> = emptyList()
 ) {
     val isPending: Boolean get() = "pending".equals(status, ignoreCase = true)
@@ -117,3 +128,21 @@ data class SubmitResponse(
     val total: Int,
     val battle: BattleRow
 )
+
+/** A repeating battle schedule, as returned by GET battles/me/upcoming. */
+data class BattleSeries(
+    val id: Long,
+    val sectionId: Long,
+    val sectionName: String? = null,
+    val name: String? = null,
+    val battleTime: String? = null,
+    val topic: String? = null,
+    val repeatDays: List<String> = emptyList(),
+    val status: String = "active",
+    val nextDate: String? = null,
+    val lastRunDate: String? = null
+) {
+    val isActive: Boolean get() = "active".equals(status, ignoreCase = true)
+    val isPaused: Boolean get() = "paused".equals(status, ignoreCase = true)
+    val isFinalized: Boolean get() = "finalized".equals(status, ignoreCase = true)
+}

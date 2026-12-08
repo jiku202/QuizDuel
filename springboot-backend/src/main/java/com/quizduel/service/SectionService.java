@@ -21,6 +21,7 @@ import com.quizduel.dto.SectionDtos.SectionRow;
 import com.quizduel.dto.SectionDtos.UpdateSectionRequest;
 import com.quizduel.exception.ApiException;
 import com.quizduel.security.CurrentUser;
+import com.quizduel.util.BattleDays;
 import com.quizduel.util.Jdbc;
 import com.quizduel.util.Validation;
 
@@ -43,11 +44,32 @@ public class SectionService {
     private static final RowMapper<SectionRow> ROW = (rs, i) -> new SectionRow(
             rs.getLong("id"), rs.getLong("teacher_id"), rs.getString("name"), rs.getString("grade_level"),
             rs.getString("subject"), rs.getString("join_code"), rs.getString("battle_time"),
-            rs.getBoolean("weekend_battles"));
+            rs.getBoolean("weekend_battles"), rs.getString("battle_days"), rs.getString("battle_topic"),
+            rs.getString("battle_name"));
 
     private static SectionDto toDto(SectionRow s, Integer studentCount) {
         return new SectionDto(s.id(), s.name(), s.gradeLevel(), s.subject(), s.joinCode(), s.battleTime(),
-                s.weekendBattles(), studentCount);
+                s.weekendBattles(), studentCount, BattleDays.toList(s.battleDays()), s.battleTopic(), s.battleName());
+    }
+
+    /**
+     * Saves how a section's battles repeat. days null = unchanged ([] = no repeat); topic null = unchanged ("" = random);
+     * name null = unchanged ("" = default name). weekend_battles follows the days, for older clients.
+     */
+    public void saveRepeat(long sectionId, List<String> days, String topic, String name) {
+        if (name != null) {
+            String n = name.trim();
+            if (n.length() > 120) throw ApiException.badRequest("Battle name must be 120 characters or fewer");
+            jdbc.update("UPDATE sections SET battle_name = ? WHERE id = ?", n.isEmpty() ? null : n, sectionId);
+        }
+        if (days != null) {
+            String stored = BattleDays.toStored(days);
+            jdbc.update("UPDATE sections SET battle_days = ?, weekend_battles = ? WHERE id = ?",
+                    stored, BattleDays.hasWeekend(stored), sectionId);
+        }
+        if (topic != null) {
+            jdbc.update("UPDATE sections SET battle_topic = ? WHERE id = ?", topic.isBlank() ? null : topic.trim(), sectionId);
+        }
     }
 
     /** Teacher: sections they own (with student counts). Student: sections they joined. */
@@ -92,7 +114,7 @@ public class SectionService {
         return new JoinResponse(joined, toDto(section, null));
     }
 
-    /** Also used by the Settings page: battleTime ("HH:MM") and weekendBattles. */
+    /** Also used by the Settings page: battleTime ("HH:MM"), battleDays, battleTopic (and weekendBattles for older clients). */
     @Transactional
     public SectionDto update(CurrentUser teacher, long sectionId, UpdateSectionRequest b) {
         SectionRow s = getOwned(teacher, sectionId);
@@ -107,6 +129,7 @@ public class SectionService {
                 b.battleTime() != null ? b.battleTime() : s.battleTime(),
                 b.weekendBattles() != null ? b.weekendBattles() : s.weekendBattles(),
                 s.id());
+        saveRepeat(s.id(), b.battleDays(), b.battleTopic(), b.battleName());
         return toDto(getById(s.id()), studentCount(s.id()));
     }
 
@@ -123,10 +146,20 @@ public class SectionService {
                 s.id());
     }
 
-    /** Teacher deletes a section. Enrollments, questions and battles go with it (ON DELETE CASCADE). */
+    /**
+     * Teacher deletes a section. Enrollments and battles go with it (ON DELETE CASCADE), and so do topics (with
+     * their questions) that are only in this section. Topics that are also in other sections stay there: their
+     * "home" moves to one of those sections first.
+     */
     @Transactional
     public void delete(CurrentUser teacher, long sectionId) {
         SectionRow s = getOwned(teacher, sectionId);
+        jdbc.update("UPDATE topics t SET section_id = (SELECT MIN(ts.section_id) FROM topic_sections ts WHERE ts.topic_id = t.id AND ts.section_id <> ?) "
+                + "WHERE t.section_id = ? AND EXISTS (SELECT 1 FROM topic_sections ts WHERE ts.topic_id = t.id AND ts.section_id <> ?)",
+                s.id(), s.id(), s.id());
+        jdbc.update("UPDATE questions q SET section_id = (SELECT t.section_id FROM topics t WHERE t.id = q.topic_id) "
+                + "WHERE q.section_id = ? AND q.topic_id IS NOT NULL AND (SELECT t.section_id FROM topics t WHERE t.id = q.topic_id) <> ?",
+                s.id(), s.id());
         jdbc.update("DELETE FROM sections WHERE id = ?", s.id());
     }
 

@@ -92,6 +92,9 @@ interface QuizDuelApiService {
     @GET("battles/me/today")
     suspend fun getMyTodaysBattles(): Response<List<BattleRow>>
 
+    @GET("battles/me/upcoming")
+    suspend fun getMyUpcoming(): Response<List<BattleSeries>>
+
     @GET("battles/{id}")
     suspend fun getBattleDetail(@Path("id") id: Long): Response<BattleDetail>
 

@@ -65,14 +65,21 @@ Send `Authorization: Bearer <token>` on everything except register/login.
 | GET | `/api/sections` | any | teacher: own sections; student: joined sections |
 | POST | `/api/sections` | teacher | `{name, gradeLevel?, subject?}` → creates section + join code |
 | POST | `/api/sections/join` | student | `{joinCode}` |
-| PUT | `/api/sections/{id}` | teacher | edit / Settings: `{battleTime:"15:00", weekendBattles:true}` |
+| PUT | `/api/sections/{id}` | teacher | edit / Settings: `{battleTime:"15:00", battleDays:["MON","WED"], battleTopic:""}` (`""` = random topic) |
 | GET | `/api/sections/{id}/roster` | teacher | students with points + badge count |
 | POST | `/api/sections/{id}/roster/{studentId}/badges` | teacher | `{badgeId}` — manual badge award |
-| GET | `/api/questions?sectionId=&topic=` | teacher | question bank |
+| GET / POST | `/api/topics` | teacher | list (`?sectionId=`) / create `{name, sectionIds:[..]}` — a topic can be in several sections |
+| PUT / DELETE | `/api/topics/{id}` | teacher | edit `{name?, sectionIds?}` / delete (with its questions) |
+| GET | `/api/questions?topicId=` (or `?sectionId=&topic=`) | teacher | question bank |
 | GET | `/api/questions/topics?sectionId=` | teacher | distinct topics |
-| POST | `/api/questions` | teacher | `{sectionId, topic, text, choices:{A,B,C,D}, correctAnswer, difficulty?}` |
+| POST | `/api/questions` | teacher | `{topicId (or sectionId + topic), text, choices:{A,B,C,D}, correctAnswer, difficulty?}` |
 | PUT / DELETE | `/api/questions/{id}` | teacher | edit / remove |
-| POST | `/api/battles/generate` | teacher | `{sectionId}` — run today's random matchmaking |
+| POST | `/api/battles/generate` | teacher | `{sectionId, name?, battleTime?, topic?, battleDays?}` — creates a named battle for today |
+| GET | `/api/battles/sets?sectionId=` | teacher | named battles, newest first, each with its matches |
+| PUT / DELETE | `/api/battles/sets/{id}` | teacher | edit `{name?, battleTime?, topic?, repeatDays?}` / delete (points from finished matches are given back) |
+| GET | `/api/battles/series?sectionId=` | teacher | repeating battles with status and next date |
+| POST | `/api/battles/series/{id}/pause` · `/resume` · `/finalize` | teacher | change a repeating battle's status |
+| GET | `/api/battles/me/upcoming` | student | my repeating battles: active, paused, and ones finalized in the last 7 days |
 | GET | `/api/battles/today?sectionId=` | teacher | Today's Battles |
 | GET | `/api/battles/log?sectionId=&limit=` | teacher | Battle Results Log |
 | GET | `/api/battles/me/today` | student | my battles today |
@@ -89,9 +96,22 @@ Send `Authorization: Bearer <token>` on everything except register/login.
 ## Game rules (`config/GameRules.java` and `service/BattleService.java`)
 
 - **Matchmaking:** `POST /api/battles/generate` pairs enrolled students at random. An odd student out plays the
-  Practice Bot. It picks one topic of the day and draws up to 10 questions from it for each battle. Running it twice
-  on the same day does nothing the second time.
-- **Weekends:** blocked unless the section has `weekendBattles` switched on (Settings page).
+  Practice Bot. It uses the topic the teacher picks (or a random one when `topic` is `""`) and draws up to 10
+  questions from it for each battle. Running it again on the same day adds another **round** (Round 2, 3, …); the
+  earlier battles stay.
+- **Named battles:** each Generate creates one named battle (`battle_sets`) holding that run's matches. Its name and
+  time can be edited any time; its topic only until a student has answered (the matches then get new questions).
+  Deleting it removes its matches and gives back the points won or lost in finished ones (`battles.p1_points` /
+  `p2_points` record them); streaks are not changed.
+- **Shared topics:** a topic can be in several sections (`topic_sections`) and its questions are shared by all of
+  them. `topics.section_id` / `questions.section_id` are the topic's "home" section (always one of its sections).
+- **Repeating battles (`battle_series`):** generating with `battleDays` (e.g. `["MON","WED","FRI"]`) creates a series.
+  `BattleScheduler` checks once a minute and, on those days, makes one new named battle per active series (same name,
+  time and topic; no topic = random). Each series runs at most once a day. Editing a battle with `repeatDays` changes
+  its series' days, or turns a one-time battle into a repeating one; `[]` finalizes it.
+  - **Paused:** nothing new is generated and its battles can't be played (answers are refused) until resumed.
+  - **Finalized:** permanent. Nothing new is generated and days can't be changed, but its existing matches can still
+    be finished.
 - **"Today"** is calculated in `app.timezone` (default `Asia/Manila`).
 - **Scoring:** higher score wins. A tie between two students is broken by faster total time, otherwise it's a draw.
   The Practice Bot answers 50–90% correctly.

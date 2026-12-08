@@ -43,21 +43,21 @@ public class TopicController {
         return topics.list(guard.requireRole(auth, "teacher"), sectionId);
     }
 
-    /** POST /api/topics {sectionId, name} */
+    /** POST /api/topics {name, sectionIds:[...]}  (or {name, sectionId}) */
     @PostMapping
     public ResponseEntity<TopicDto> create(@RequestHeader(value = AUTH, required = false) String auth,
                                            @RequestBody TopicRequest body) {
         return ResponseEntity.status(HttpStatus.CREATED).body(topics.create(guard.requireRole(auth, "teacher"), body));
     }
 
-    /** PUT /api/topics/{id} {name} */
+    /** PUT /api/topics/{id} {name?, sectionIds?}: rename it and/or change which sections it is in. */
     @PutMapping("/{id}")
-    public TopicDto rename(@RequestHeader(value = AUTH, required = false) String auth,
+    public TopicDto update(@RequestHeader(value = AUTH, required = false) String auth,
                            @PathVariable("id") long id, @RequestBody TopicRequest body) {
-        return topics.rename(guard.requireRole(auth, "teacher"), id, body);
+        return topics.update(guard.requireRole(auth, "teacher"), id, body);
     }
 
-    /** POST /api/topics/{id}/copy {sectionId, copyQuestions}: add an existing topic to another section. */
+    /** POST /api/topics/{id}/copy {sectionId}: older clients' way to add the topic to another section (questions are shared). */
     @PostMapping("/{id}/copy")
     public ResponseEntity<TopicDto> copy(@RequestHeader(value = AUTH, required = false) String auth,
                                          @PathVariable("id") long id, @RequestBody CopyTopicRequest body) {

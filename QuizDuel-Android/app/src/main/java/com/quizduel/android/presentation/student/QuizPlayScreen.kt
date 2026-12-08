@@ -98,6 +98,13 @@ fun QuizPlayScreen(
                         onBackToDashboard = onNavigateBack
                     )
                 }
+                state.isPaused -> {
+                    BattlePausedView(
+                        battleName = state.battle?.name,
+                        onRetry = { viewModel.loadBattle() },
+                        onBack = onNavigateBack
+                    )
+                }
                 state.isSubmitting -> {
                     LoadingView(message = "Submitting answers & calculating scores...")
                 }
@@ -465,6 +472,70 @@ fun QuizFinishedView(
                 Text("Back to Dashboard", fontWeight = FontWeight.SemiBold)
             }
             Spacer(modifier = Modifier.height(30.dp))
+        }
+    }
+}
+
+@Composable
+private fun BattlePausedView(
+    battleName: String?,
+    onRetry: () -> Unit,
+    onBack: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = WarningAmberLight,
+            modifier = Modifier.size(80.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    Icons.Default.Pause,
+                    contentDescription = null,
+                    tint = WarningAmber,
+                    modifier = Modifier.size(40.dp)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(20.dp))
+        Text(
+            text = "Battle Paused",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = Slate900
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = (battleName?.takeIf { it.isNotBlank() }?.let { "\"$it\" " } ?: "This battle ") +
+                "was paused by your teacher. You can play it once it's resumed.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = Slate600,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(24.dp))
+        Button(
+            onClick = onRetry,
+            colors = ButtonDefaults.buttonColors(containerColor = Slate900),
+            shape = RoundedCornerShape(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Check Again", fontWeight = FontWeight.Bold)
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = onBack,
+            shape = RoundedCornerShape(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Back")
         }
     }
 }
