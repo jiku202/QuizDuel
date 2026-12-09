@@ -20,7 +20,7 @@ async function request(method, path, body) {
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch {
-    throw new Error("Can't reach the server. Is the backend running on port 5000?");
+    throw new Error(`Can't reach the server at ${BASE_URL}. Is the backend running?`);
   }
 
   const text = await res.text();
